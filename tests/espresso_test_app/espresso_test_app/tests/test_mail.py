@@ -1,9 +1,4 @@
-"""Tests for frappe_espresso.mail.
-
-Carried over from memberships-app's test_espresso_sendmail.py, with its Bundle Membership
-Agreements swapped for the test app's Espresso Test Note and its role users swapped for a
-user created here. The tracking URL tests are new: memberships-app hard-coded that URL.
-"""
+"""Tests for frappe_espresso.mail."""
 
 from typing import Final
 from unittest.mock import Mock, patch
@@ -203,7 +198,7 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         communication = self.communication_name()
         self.assertIsNotNone(communication)
         communication_doc = frappe.get_doc("Communication", communication)
-        # Kept from memberships-app: a "_Test" link can appear under the test runner only.
+        # The test runner can add a timeline link to its "_Test" record; leave it out.
         links = [link.link_name for link in communication_doc.timeline_links if link.link_name != "_Test"]
         self.assertEqual(sorted(links), sorted([timeline_doc_1.name, timeline_doc_2.name]))
 
