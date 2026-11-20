@@ -11,14 +11,13 @@ permissions:
 jobs:
   tests:
     name: Tests (Frappe ${{ matrix.frappe }})
-    # Pinned: setup-python has no 3.11.6 build for ubuntu-latest (26.04), and
-    # memberships-app's CI runs on 24.04 too.
+    # Pinned: setup-python has no 3.11.6 build for ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        # Frappe framework versions, passed to `bench init --version`. Matches the
-        # version memberships-app runs today. Later Frappe majors get added here.
+        # Frappe framework versions the package is tested against, passed to
+        # `bench init --version`.
         frappe: ["v15.118.0"]
     services:
       redis-cache:
@@ -71,7 +70,7 @@ jobs:
           done
 
       - name: Install the bench CLI
-        # Same pins as memberships-app's deploy/images/bench-deploy/bench-requirements.txt.
+        # setuptools is pinned to a build that still ships pkg_resources, which bench needs.
         run: pip install frappe-bench==5.31.0 setuptools==75.3.2
 
       - name: Initialize bench
