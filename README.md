@@ -47,8 +47,10 @@ The exporter skips `bench migrate`. It formats the files it writes with ruff whe
 Run them against your app:
 
 ```bash
-semgrep --config "$(python -c 'import frappe_espresso.semgrep as s; print(s.RULES_DIR)')" .
+semgrep --config "$(python -c "import importlib.util, pathlib; print(pathlib.Path(importlib.util.find_spec('frappe_espresso').origin).parent / 'semgrep')")" .
 ```
+
+This finds the rules without importing the package, so it works in a lint job that doesn't have Frappe installed.
 
 Some rules skip `patches/`, `commands/` and test files. Semgrep skips `tests/` folders by default unless your project has its own `.semgrepignore`.
 
