@@ -46,7 +46,7 @@ typing-modules = ["frappe.types.DF"]
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
 force-single-line = false
-known-first-party = ["frappe_espresso"]
+known-first-party = ["frappe_espresso", "espresso_test_app"]
 combine-as-imports = true
 force-wrap-aliases = true
 
@@ -57,7 +57,8 @@ docstring-code-format = true
 
 [tool.mypy]
 python_version = "3.11"
-files = ["src"]
+files = ["src", "tests/espresso_test_app/espresso_test_app"]
+mypy_path = ["src", "tests/espresso_test_app"]
 strict = true
 warn_redundant_casts = true
 warn_unused_ignores = true
@@ -67,7 +68,7 @@ strict_equality = true
 pretty = true
 
 [[tool.mypy.overrides]]
-# Frappe is not installed in the lint job. The test job added later type-checks
-# against a real Frappe install.
+# Frappe ships no type information (no py.typed marker), so its imports are typed
+# as Any whether or not Frappe is installed.
 module = ["frappe", "frappe.*"]
 ignore_missing_imports = true
