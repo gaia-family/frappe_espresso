@@ -17,6 +17,8 @@ classifiers = [
 ]
 dependencies = [
     # Frappe itself is installed and managed by bench, so it is not listed here.
+    # click ships with Frappe; the type exporter's DocType hook imports it directly.
+    "click>=8.1",
     "inflect>=7.5",
     "structlog>=25.2",
 ]
