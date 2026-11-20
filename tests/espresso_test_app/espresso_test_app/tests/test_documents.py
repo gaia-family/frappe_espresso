@@ -1,15 +1,11 @@
 """Tests for frappe_espresso.documents.
 
-The first group is carried over from memberships-app's test_espresso.py, with Clinic swapped
-for the test app's DocTypes. The "Current behavior" group pins what the helpers do today,
-including known problems. Those tests say which planned fix will change them; that fix
-updates the test in the same PR.
+`TestCurrentBehavior` pins known issues, so a fix has to change its test on purpose.
 
-About the `assertIsInstance(result, EspressoTestNote)` checks: espresso does not build the
-object. It returns what `frappe.get_doc` returns and only casts it to the class it was given.
-These checks confirm that the runtime object matches the type espresso declares, which an
-`override_doctype_class` hook, for example, would break. The declared types themselves are
-checked statically by mypy in `check_types.py`.
+The `assertIsInstance(result, EspressoTestNote)` checks confirm that the runtime object matches
+the type espresso declares. Espresso returns what `frappe.get_doc` returns and only casts it, so
+the two can differ, for example under an `override_doctype_class` hook. The declared types
+themselves are checked statically by mypy in `check_types.py`.
 """
 
 from typing import Any
@@ -228,10 +224,10 @@ class TestDocumentHelpers(FrappeTestCase):  # type: ignore[misc] # Class cannot 
 
 
 class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
-    """Behavior kept as-is in 0.1.0 so memberships-app sees no change. Planned fixes flip these."""
+    """Known issues, pinned so that a fix has to change these tests on purpose."""
 
     def test_permissions_are_skipped_by_default(self) -> None:
-        # Planned for 1.0.0 (decision 5 in the plan): check permissions by default.
+        # Known issue: permissions are only checked when the caller passes ignore_permissions=False.
         note = make_note()
         frappe.set_user("Guest")
         try:
@@ -241,8 +237,7 @@ class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot 
             frappe.set_user("Administrator")
 
     def test_permission_check_with_filters_fails_with_attribute_error(self) -> None:
-        # Planned for 0.1.1: check permission on the loaded document, so a user without
-        # permission gets frappe.PermissionError instead.
+        # Known issue: a user without permission should get frappe.PermissionError.
         title = frappe.generate_hash(length=12)
         note = make_note(title)
 
@@ -257,7 +252,7 @@ class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot 
             frappe.set_user("Administrator")
 
     def test_get_doc_or_none_turns_message_muting_off_afterwards(self) -> None:
-        # Planned for 0.1.1: restore the caller's setting instead of forcing it off.
+        # Known issue: the caller's setting should be restored, not forced off.
         frappe.flags.mute_messages = True
         try:
             espresso.get_doc_or_none(EspressoTestNote, "NONEXISTENT-NOTE-ID")
@@ -267,7 +262,7 @@ class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot 
             frappe.flags.mute_messages = False
 
     def test_get_list_of_docs_loads_each_document_separately(self) -> None:
-        # Planned for 0.2.0: load the documents in batches.
+        # Known issue: each document is loaded with its own query.
         make_note()
         make_note()
         loads: list[Any] = []
