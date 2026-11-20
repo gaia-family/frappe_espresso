@@ -171,9 +171,8 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
             template="espresso_test_email",
             args={"body": "Test body content"},
             add_communication=False,
-            # Known issue: sendmail types **kwargs as dict[str, Any], so mypy rejects any extra
-            # keyword argument that isn't a dict.
-            reply_to="reply@example.com",  # type: ignore[arg-type]
+            # Extra keyword arguments are passed to frappe.sendmail, and mypy accepts any type.
+            reply_to="reply@example.com",
         )
 
         mock_sendmail.assert_called_once_with(

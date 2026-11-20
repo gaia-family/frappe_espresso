@@ -5,6 +5,7 @@
 ### Fixed
 
 - `get_doc_or_none` restores `frappe.flags.mute_messages` to the caller's setting afterwards, instead of always turning it off.
+- `sendmail`'s extra keyword arguments are typed `Any`, so type checkers accept them. They were typed `dict[str, Any]`, which rejected any value that wasn't a dict.
 
 ## 0.1.0
 

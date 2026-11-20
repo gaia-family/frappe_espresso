@@ -54,7 +54,7 @@ def sendmail(
     add_communication: bool = True,
     communication_content: str | None = None,
     timeline_link_documents: list[Document] | None = None,
-    **kwargs: dict[str, Any],
+    **kwargs: Any,
 ) -> EmailQueue | None:
     """
     Abstraction of frappe.sendmail that allows for optional communication creation.
