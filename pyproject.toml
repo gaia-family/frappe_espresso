@@ -38,8 +38,8 @@ name = "frappe_espresso"
 [tool.ruff]
 line-length = 110
 target-version = "py311"
-# Type exporter fixtures: DocType definitions kept as memberships-app wrote them, and the
-# exporter's expected output, which is compared byte for byte.
+# Type exporter fixtures: DocType definitions in their original formatting, and the
+# exporter's expected output, which the tests compare byte for byte.
 exclude = ["tests/espresso_test_app/espresso_test_app/tests/types_exporter_test_files/"]
 
 [tool.ruff.lint]

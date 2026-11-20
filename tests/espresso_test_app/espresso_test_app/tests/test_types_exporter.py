@@ -1,13 +1,8 @@
 """Tests for frappe_espresso.types_exporter and frappe_espresso.field_types.
 
-Carried over from memberships-app's test_types_exporter.py and test_field_types.py. The
-DocTypes are created in a throwaway "Test Module" of the test app instead of memberships-app,
-so the expected files differ from memberships-app's only in that module path and in the
-copyright line Frappe writes from the app's publisher. memberships-app's FrappeModuleFactory
-and FrappeDocTypeFactory are replaced by plain inserts with the same cleanup.
-
-Creating a standard DocType writes its files only in developer mode, so the test site needs
-developer_mode set, as memberships-app's CI does.
+The exporter tests create DocTypes in a throwaway "Test Module" of the test app and compare the
+exporter's output with the expected files in `types_exporter_test_files`. Creating a standard
+DocType writes its files only in developer mode, so the test site needs `developer_mode` set.
 """
 
 from datetime import datetime
