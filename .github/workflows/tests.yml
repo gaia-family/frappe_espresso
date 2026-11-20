@@ -99,6 +99,9 @@ jobs:
           bench new-site --db-root-password root --admin-password admin test.localhost
           bench --site test.localhost install-app espresso_test_app
           bench --site test.localhost set-config allow_tests true
+          # The type exporter tests create standard DocTypes, which Frappe writes to disk
+          # only in developer mode.
+          bench set-config -g developer_mode 1
 
       - name: Run tests
         working-directory: /home/runner/frappe-bench

@@ -1,0 +1,308 @@
+"""Tests for frappe_espresso.types_exporter and frappe_espresso.field_types.
+
+The exporter tests create DocTypes in a throwaway "Test Module" of the test app and compare the
+exporter's output with the expected files in `types_exporter_test_files`. Creating a standard
+DocType writes its files only in developer mode, so the test site needs `developer_mode` set.
+"""
+
+import ast
+from datetime import datetime
+import os
+from pathlib import Path
+import shutil
+from typing import Any
+
+import click
+import frappe
+from frappe.model.document import Document
+from frappe.tests.utils import FrappeTestCase
+
+from espresso_test_app.tests.types_exporter_test_files.base_doctype import get_doctype_metadata
+from espresso_test_app.tests.types_exporter_test_files.doctype_with_link_type import (
+    get_doctype_metadata as get_link_doctype_metadata,
+)
+from frappe_espresso.field_types import NON_NULLABLE_TYPES, TYPES_DICT
+from frappe_espresso.types_exporter import TypeExporter, doctype_on_update
+
+FIXTURES = Path(__file__).parent / "types_exporter_test_files"
+MODULE_NAME = "Test Module"
+DOCTYPE_PACKAGE = "espresso_test_app.test_module.doctype"
+PERMISSIONS = [{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1}]
+
+
+def read_expected(filename: str) -> str:
+    # Frappe stamps the current year into a new controller's copyright line.
+    content = (FIXTURES / filename).read_text()
+    return content.replace("Copyright (c) 2026,", f"Copyright (c) {datetime.now().year},")
+
+
+def simple_doctype(name: str, fields: list[dict[str, Any]], **properties: Any) -> dict[str, Any]:
+    conf = {"doctype": "DocType", "name": name, "module": MODULE_NAME, "custom": 0, "fields": fields}
+    if not properties.get("istable"):
+        conf["permissions"] = PERMISSIONS
+    return conf | properties
+
+
+def insert_doctype(conf: dict[str, Any]) -> Document:
+    doctype = frappe.get_doc(conf)
+    doctype.insert()
+    frappe.db.commit()  # The DocType's table and files must exist before the tests load it.
+    return doctype
+
+
+class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    doctype: Document
+    doctype_with_link: Document
+    child: Document
+    parent: Document
+    autoincrement: Document
+    options: Document
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        if not frappe.conf.developer_mode:
+            raise RuntimeError("The type exporter tests need developer_mode set on the test site")
+        module = frappe.new_doc("Module Def")
+        module.module_name = MODULE_NAME
+        module.app_name = "espresso_test_app"
+        module.custom = 0
+        module.insert()
+        frappe.db.commit()
+        cls.doctype = insert_doctype(get_doctype_metadata("Types Exporter Test DocType", MODULE_NAME))
+        cls.doctype_with_link = insert_doctype(
+            get_link_doctype_metadata(
+                "Types Exporter Test Link DocType", MODULE_NAME, "Types Exporter Test DocType"
+            )
+        )
+        cls.child = insert_doctype(
+            simple_doctype(
+                "Types Exporter Test Child",
+                [{"fieldname": "item", "fieldtype": "Data", "label": "Item", "reqd": 1}],
+                istable=1,
+            )
+        )
+        cls.parent = insert_doctype(
+            simple_doctype(
+                "Types Exporter Test Parent",
+                [
+                    {
+                        "fieldname": "items",
+                        "fieldtype": "Table",
+                        "label": "Items",
+                        "options": "Types Exporter Test Child",
+                    }
+                ],
+            )
+        )
+        cls.autoincrement = insert_doctype(
+            simple_doctype(
+                "Types Exporter Test Autoincrement",
+                [{"fieldname": "title", "fieldtype": "Data", "label": "Title"}],
+                autoname="autoincrement",
+            )
+        )
+        cls.options = insert_doctype(
+            simple_doctype(
+                "Types Exporter Test Options",
+                [
+                    {
+                        "fieldname": "choice",
+                        "fieldtype": "Select",
+                        "label": "Choice",
+                        "options": "Option 1\nYes (confirmed)",
+                        "reqd": 1,
+                    }
+                ],
+            )
+        )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        module_path = frappe.get_module_path(MODULE_NAME)
+        for name in (
+            "Types Exporter Test Options",
+            "Types Exporter Test Autoincrement",
+            "Types Exporter Test Parent",
+            "Types Exporter Test Child",
+            "Types Exporter Test Link DocType",
+            "Types Exporter Test DocType",
+        ):
+            frappe.delete_doc("DocType", name, force=1)
+        frappe.delete_doc("Module Def", MODULE_NAME, force=1)
+        frappe.db.commit()
+        if os.path.exists(module_path):
+            shutil.rmtree(module_path)
+        super().tearDownClass()
+
+    def test_generate_controller_code_for_basic_doctype(self) -> None:
+        type_exporter = TypeExporter(self.doctype)
+        type_exporter.export_types()
+
+        self.assertEqual(
+            type_exporter.controller_path.read_text(), read_expected("expected_base_doctype_controller.py")
+        )
+
+    def test_generate_controller_code_for_doctype_with_link(self) -> None:
+        type_exporter = TypeExporter(self.doctype_with_link)
+        type_exporter.export_types()
+
+        self.assertEqual(
+            type_exporter.controller_path.read_text(),
+            read_expected("expected_doctype_with_link_controller.py"),
+        )
+
+    def test_generate_types_code_for_basic_doctype(self) -> None:
+        type_exporter = TypeExporter(self.doctype)
+        type_exporter.export_types()
+
+        self.assertEqual(
+            type_exporter.types_file_path.read_text(), read_expected("expected_base_doctype_types.py")
+        )
+
+    def test_generate_types_code_for_doctype_with_link(self) -> None:
+        type_exporter = TypeExporter(self.doctype_with_link)
+        type_exporter.export_types()
+
+        self.assertFalse(os.path.exists(type_exporter.types_file_path))
+
+    def test_doctype_on_update_exports_the_types(self) -> None:
+        type_exporter = TypeExporter(self.doctype)
+        type_exporter.controller_path.write_text(
+            type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")
+        )
+
+        doctype_on_update(self.doctype)
+
+        self.assertEqual(
+            type_exporter.controller_path.read_text(), read_expected("expected_base_doctype_controller.py")
+        )
+
+    def test_child_table_field_is_a_list_of_the_child_class(self) -> None:
+        type_exporter = TypeExporter(self.parent)
+        type_exporter.export_types()
+
+        code = type_exporter.controller_path.read_text()
+        self.assertIn("\t\titems: list[TypesExporterTestChild]\n", code)
+        self.assertIn(
+            f"\t\tfrom {DOCTYPE_PACKAGE}.types_exporter_test_child.types_exporter_test_child"
+            " import TypesExporterTestChild\n",
+            code,
+        )
+
+    def test_child_table_rows_get_their_parent_fields(self) -> None:
+        type_exporter = TypeExporter(self.child)
+        type_exporter.export_types()
+
+        code = type_exporter.controller_path.read_text()
+        for field in ("parent", "parentfield", "parenttype"):
+            self.assertIn(f"\t\t{field}: str\n", code)
+        parent_exporter = TypeExporter(self.parent)
+        parent_exporter.export_types()
+        self.assertNotIn("\t\tparent: str\n", parent_exporter.controller_path.read_text())
+
+    def test_autoincrement_name_is_an_int(self) -> None:
+        type_exporter = TypeExporter(self.autoincrement)
+        type_exporter.export_types()
+
+        self.assertIn("\t\tname: int | None\n", type_exporter.controller_path.read_text())
+
+    def test_select_option_names_spell_out_digits_and_drop_punctuation(self) -> None:
+        type_exporter = TypeExporter(self.options)
+        type_exporter.export_types()
+
+        enums = type_exporter.types_file_path.read_text()
+        self.assertIn('\tOptionOne = "Option 1"\n', enums)
+        self.assertIn('\tYesconfirmed = "Yes (confirmed)"\n', enums)
+
+    def test_keyword_fieldnames_are_left_out(self) -> None:
+        doctype = frappe.get_doc("DocType", self.doctype_with_link.name)
+        doctype.append("fields", {"fieldname": "class", "fieldtype": "Data", "label": "Class"})
+        doctype.append("fields", {"fieldname": "klass", "fieldtype": "Data", "label": "Klass"})
+        type_exporter = TypeExporter(doctype)
+        try:
+            type_exporter.export_types()
+
+            code = type_exporter.controller_path.read_text()
+            self.assertIn("\t\tklass: str | None\n", code)
+            self.assertNotIn("\t\tclass:", code)
+        finally:
+            TypeExporter(frappe.get_doc("DocType", self.doctype_with_link.name)).export_types()
+
+    def test_space_indented_controller_gets_a_space_indented_block(self) -> None:
+        type_exporter = TypeExporter(self.doctype_with_link)
+        original = type_exporter.controller_path.read_text()
+        type_exporter.controller_path.write_text(original.replace("\t", "    "))
+        try:
+            TypeExporter(self.doctype_with_link).export_types()
+
+            code = type_exporter.controller_path.read_text()
+            self.assertNotIn("\t", code)
+            self.assertIn("\n        linked_document: str | None\n", code)
+        finally:
+            type_exporter.controller_path.write_text(original)
+
+    def test_doctype_on_update_does_nothing_during_migrate(self) -> None:
+        type_exporter = TypeExporter(self.doctype)
+        changed = type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")
+        type_exporter.controller_path.write_text(changed)
+        try:
+            with click.Context(click.Command("migrate")):
+                doctype_on_update(self.doctype)
+
+            self.assertEqual(type_exporter.controller_path.read_text(), changed)
+        finally:
+            type_exporter.export_types()
+
+    def test_controller_code_that_does_not_parse_is_not_written(self) -> None:
+        doctype = frappe.get_doc("DocType", self.doctype_with_link.name)
+        # Not a valid Python identifier, so the generated annotation can't parse.
+        doctype.append("fields", {"fieldname": "bad-name", "fieldtype": "Data", "label": "Bad Name"})
+        type_exporter = TypeExporter(doctype)
+        before = type_exporter.controller_path.read_text()
+
+        with self.assertRaisesRegex(Exception, "Failed to generate valid code"):
+            type_exporter.export_types()
+
+        self.assertEqual(type_exporter.controller_path.read_text(), before)
+        self.assertFalse(type_exporter.types_file_path.exists())
+
+    def test_enum_file_is_written_even_when_it_does_not_parse(self) -> None:
+        # Known issue: only the controller is checked before writing, not the Enum file.
+        # A Select option such as "1st" becomes an Enum member name that isn't valid Python.
+        name = "Types Exporter Test DocType"
+        TypeExporter(frappe.get_doc("DocType", name)).export_types()
+        doctype = frappe.get_doc("DocType", name)
+        doctype.append(
+            "fields",
+            {"fieldname": "rank", "fieldtype": "Select", "label": "Rank", "options": "1st\n2nd", "reqd": 1},
+        )
+        type_exporter = TypeExporter(doctype)
+        controller_before = type_exporter.controller_path.read_text()
+        enums_before = type_exporter.types_file_path.read_text()
+        try:
+            type_exporter.export_types()
+
+            with self.assertRaises(SyntaxError):
+                ast.parse(type_exporter.types_file_path.read_text())
+        finally:
+            type_exporter.controller_path.write_text(controller_before)
+            type_exporter.types_file_path.write_text(enums_before)
+
+
+class TestFieldTypes(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    def test_no_key_contains_a_space(self) -> None:
+        """`_map_fieldtype` strips spaces from the fieldtype before looking it up, so a key
+        with a space in it can never match and its fields are silently dropped from the
+        generated types. `Table MultiSelect` was such a key for as long as it existed.
+        """
+        self.assertEqual([key for key in TYPES_DICT if " " in key], [])
+
+    def test_table_multiselect_is_a_list(self) -> None:
+        self.assertEqual(TYPES_DICT["TableMultiSelect"]["type"], "list")
+
+    def test_non_nullable_types_keep_their_spaces(self) -> None:
+        """The opposite convention, and easy to 'fix' by mistake. This set is checked against
+        the raw `field.fieldtype`, so `Table MultiSelect` here must keep its space.
+        """
+        self.assertIn("Table MultiSelect", NON_NULLABLE_TYPES)

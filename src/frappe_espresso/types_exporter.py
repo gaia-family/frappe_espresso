@@ -1,0 +1,397 @@
+"""Creates/Updates types in python controller when schema is updated.
+
+Design goal:
+    - Developer should be able to see schema in same file.
+    - Type checkers should assist with field names and basic validation in same file.
+    - `get_doc` outside of same file without explicit annotation is out of scope.
+    - Customizations like change of fieldtype and addition of fields are out of scope.
+"""
+
+import ast
+import inspect
+from keyword import iskeyword
+from pathlib import Path
+import re
+import textwrap
+import tokenize
+from typing import Any
+
+import click
+import frappe
+from frappe.core.doctype.docfield.docfield import DocField
+from frappe.core.doctype.doctype.doctype import DocType
+import inflect
+import structlog
+
+from frappe_espresso.field_types import NON_NULLABLE_TYPES, TYPES_DICT
+
+logger = structlog.get_logger(__name__)
+field_template = "{field}: {type}"
+
+type_code_block_template = """# begin: auto-generated types
+# This code is auto-generated. Do not modify anything in this block.
+
+if TYPE_CHECKING:{imports}{fields}{espresso_code_block}
+# end: auto-generated types"""
+
+global_imports_block_template = """# isort: off
+# begin: global imports
+# This code is auto-generated. Do not modify anything in this block.
+
+{global_imports}
+
+# end: global imports
+# isort: on"""
+
+select_enum_block_template = """{declaration}
+{fields}
+"""
+
+doctype_types_file_template = """# This file is auto-generated. Do not modify anything in this file.
+
+from enum import Enum
+
+
+{enum_definitions}"""
+
+
+class TypeExporter:
+    def __init__(self, doc: DocType) -> None:
+        from frappe.model.base_document import get_controller
+
+        self.doc = doc
+        self.doctype = doc.name
+        self.controller = get_controller(self.doctype)
+        self.controller_module = self.controller.__module__
+        self.field_types: dict[str, str] = {}
+
+        self.global_imports: set[str] = {"from typing import TYPE_CHECKING"}
+        self.type_check_imports: set[str] = set()
+        self.enum_definitions: set[str] = set()
+        self.indent = "\t"
+        self.controller_path = Path(inspect.getfile(self.controller))
+        self.types_file_path = (
+            self.controller_path.parent
+            / f"{self.doctype.lower().replace('-', '_').replace(' ', '_')}_types.py"
+        )
+
+    def export_types(self) -> None:
+        self._guess_indentation()
+        new_code = self._generate_code()
+        new_global_imports_code = self._generate_global_imports_code()
+        self._replace_or_add_code(new_code, new_global_imports_code)
+        self._export_enums()
+        self._run_ruff()
+
+    def _run_ruff(self) -> None:
+        """
+        Runs ruff programmatically on the controller file and the types file if it exists.
+        This ensures that the generated code follows the project's code style.
+        """
+        import subprocess
+        import sys
+
+        files_to_check = [str(self.controller_path)]
+        if self.types_file_path.exists():
+            files_to_check.append(str(self.types_file_path))
+
+        # Run ruff format
+        try:
+            command = [sys.executable, "-m", "ruff", "format"] + files_to_check
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+            )
+        except Exception as e:
+            logger.error("Failed to run ruff format", exception=e, exc_info=True)
+
+        # Run ruff linter and apply fixes
+        try:
+            command = [sys.executable, "-m", "ruff", "check", "--fix"] + files_to_check
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+            )
+
+            if result.returncode != 0:
+                logger.warning(
+                    "Ruff encountered issues while formatting", stderr=result.stderr, stdout=result.stdout
+                )
+        except Exception as e:
+            logger.error("Failed to run ruff", exception=e, exc_info=True)
+
+    def _export_enums(self) -> None:
+        """
+        Exports enums into a separate file in the same directory as the controller.
+        The naming convention followed for the file is {doctype_name}_types.py
+        """
+        if not self.enum_definitions:
+            return
+
+        with self.types_file_path.open("w") as enum_file:
+            enum_file.write(
+                doctype_types_file_template.format(
+                    enum_definitions="\n\n".join(sorted(self.enum_definitions))
+                )
+            )
+
+    def _replace_or_add_code(self, new_code: str, new_global_imports_code: str) -> None:
+        despaced_name = self.doctype.replace(" ", "")
+
+        class_definition = f"class {despaced_name}("  # )
+        code = self.controller_path.read_text()
+
+        first_line, *_, last_line = new_code.splitlines()
+        if first_line in code and last_line in code:  # Replace
+            existing_block_start = code.find(first_line)
+            existing_block_end = code.find(last_line) + len(last_line)
+
+            code = code[:existing_block_start] + new_code + code[existing_block_end:]
+        elif class_definition in code:  # Add just after class definition
+            # Regex by default will only match till line ends, span end is when we need to stop
+            if class_def := re.search(rf"class {despaced_name}\(.*", code):  # )
+                class_definition_end = class_def.span()[1] + 1
+                code = code[:class_definition_end] + new_code + "\n" + code[class_definition_end:]
+
+        first_line, *_, last_line = new_global_imports_code.splitlines()
+
+        if first_line in code and last_line in code:  # Replace
+            existing_block_start = code.find(first_line)
+            existing_block_end = code.find(last_line) + len(last_line)
+
+            code = code[:existing_block_start] + new_global_imports_code + code[existing_block_end:]
+        else:  # Add at the beginning of the file
+            last_import_index = max(
+                match.end()
+                for match in re.finditer(r"^import .+|^from .+ import .+|^logger = .+", code, re.MULTILINE)
+            )
+            code = code[:last_import_index] + "\n\n" + new_global_imports_code + code[last_import_index:]
+
+        if self._validate_code(code):
+            self.controller_path.write_text(code)
+        else:
+            raise Exception(f"Failed to generate valid code while exporting types for {self.doctype}")
+
+    def _generate_code(self) -> str:
+        self.field_types["name"] = "str"
+
+        for field in self.doc.fields:
+            if iskeyword(field.fieldname):
+                continue
+            if python_type := self._map_fieldtype(field):
+                self.field_types[field.fieldname] = python_type
+
+        if self.doc.istable:
+            for parent_field in ("parent", "parentfield", "parenttype"):
+                self.field_types[parent_field] = "str"
+
+        if self.doc.autoname == "autoincrement":
+            self.field_types["name"] = "int | None"
+
+        imports = self._create_type_check_imports_block()
+        fields_code_block = self._create_fields_code_block()
+        espresso_code_block = self._create_espresso_code_block()
+
+        return textwrap.indent(
+            type_code_block_template.format(
+                imports="\n" + textwrap.indent(imports, self.indent) if imports else "",
+                fields="\n" + textwrap.indent(fields_code_block, self.indent),
+                espresso_code_block="\n\n" + espresso_code_block,
+            ),
+            self.indent,
+        )
+
+    def _generate_global_imports_code(self) -> str:
+        return global_imports_block_template.format(
+            enum_definitions="\n\n".join(
+                [f"{enum_def}  # noqa" for enum_def in sorted(self.enum_definitions)]
+            ),
+            global_imports="\n".join([f"{imp}  # noqa" for imp in sorted(self.global_imports)]),
+        )
+
+    def _create_fields_code_block(self) -> str:
+        return "\n".join(
+            sorted(
+                [
+                    field_template.format(field=field, type=typehint)
+                    for field, typehint in self.field_types.items()
+                ]
+            )
+        )
+
+    def _create_type_check_imports_block(self) -> str:
+        return "\n".join(sorted(self.type_check_imports))
+
+    def _create_espresso_code_block(self) -> str:
+        return f'_doctype: str = "{self.doctype}"'
+
+    def _create_global_imports_block(self) -> str:
+        return "\n".join(sorted(self.global_imports))
+
+    def _get_doctype_imports(self, doctype: str) -> tuple[str, str]:
+        from frappe.model.base_document import get_controller
+
+        doctype_module = get_controller(doctype)
+
+        filepath = doctype_module.__module__
+        class_name = doctype_module.__name__
+
+        return f"from {filepath} import {class_name}", class_name
+
+    def _map_fieldtype(self, field: DocField) -> str | None:
+        fieldtype = field.fieldtype.replace(" ", "")
+        field_definition = ""
+
+        if fieldtype == "Select":
+            enum_name, enum_definition = self._build_select_enum(field)
+            field_definition += enum_name
+            self.enum_definitions.add(enum_definition)
+            self.global_imports.add(self._build_select_enum_import_stmt(field))
+        elif TYPES_DICT.get(fieldtype):
+            field_definition += TYPES_DICT[fieldtype]["type"]
+        else:
+            return None
+
+        if "import_stmt" in TYPES_DICT[fieldtype]:
+            import_stmt = TYPES_DICT[fieldtype].get("import_stmt")
+            if TYPES_DICT[fieldtype]["type_check_only"] is True:
+                if import_stmt:
+                    self.type_check_imports.add(import_stmt)
+            else:
+                if import_stmt:
+                    self.global_imports.add(import_stmt)
+
+        if parameter_definition := self._generic_parameters(field):
+            field_definition += parameter_definition
+
+        # This awkward check is here to limit the scope of the change to just the case when it's a not required field and empty string is an option.
+        # FIXME: This should be revisited when we figure out what to do for the case of Not required fields and without empty string as an option.
+        if self._is_nullable(field) or (
+            fieldtype == "Select" and not field.reqd and "_Empty" in enum_definition
+        ):
+            field_definition += " | None"
+
+        return field_definition
+
+    def _is_nullable(self, field: DocField) -> bool:
+        """If value can be `None`"""
+
+        if field.fieldtype in NON_NULLABLE_TYPES:
+            return False
+
+        return not bool(field.reqd)
+
+    def _build_select_option_name(self, option: str) -> str:
+        p = inflect.engine()
+        option_parts = [
+            str(p.number_to_words(part)).title() if part.isdigit() else part for part in option.split()
+        ]
+        formatted_option = " ".join(option_parts)
+        # Remove invalid characters for Python identifiers: parentheses, brackets, special chars
+        invalid_chars = "()[]{}!@#$%^&*+=|\\:;\"'<>,.?/~`"
+        cleaned_option = formatted_option.strip()
+        for char in invalid_chars:
+            cleaned_option = cleaned_option.replace(char, "")
+        return cleaned_option.replace(" ", "").replace("_", "").replace("-", "")
+
+    def _build_select_enum_name(self, field: DocField) -> str:
+        # List of generic names that might need prefixing
+        generic_names = {
+            "status",
+            "type",
+            "name",
+            "value",
+            "category",
+            "number",
+            "id",
+            "date",
+            "description",
+            "outcome",
+        }
+        enum_name = str(field.fieldname.replace("_", " ").replace("-", " ").title().replace(" ", ""))
+        if enum_name.lower() in generic_names:
+            enum_name = f"{field.parent.title().replace(' ', '')}{enum_name}"
+        return enum_name
+
+    def _build_select_enum_import_stmt(self, field: DocField) -> str:
+        return f"from {self.controller_module.lower()}_types import {self._build_select_enum_name(field)}"
+
+    def _build_select_enum(self, field: DocField) -> tuple[str, str]:
+        enum_name = self._build_select_enum_name(field)
+
+        # If options is None, set it to an empty string otherwise the following code will break
+        # while trying to split the options by newline.
+        if field.options is None:
+            field.options = ""
+
+        raw_options = [option.strip() for option in field.options.split("\n")]  # nosemgrep
+        options = {}
+        for option in raw_options:
+            # We only want to represent empty string as _Empty if the field is not required
+            # If it's not required, then it should never be set to the empty value.
+            # Represent empty string as _Empty
+            if option == "":
+                if not field.reqd:
+                    options["_Empty"] = ""
+                else:
+                    continue
+            else:
+                options[self._build_select_option_name(option)] = option
+        return enum_name, select_enum_block_template.format(
+            declaration=f"class {enum_name}(str, Enum):",
+            fields=textwrap.indent(
+                "\n".join(
+                    [f'{option_name} = "{option_value}"' for option_name, option_value in options.items()]
+                ),
+                self.indent,
+            ),
+        )
+
+    def _generic_parameters(self, field: DocField) -> str | None:
+        """If field is container type then return element type."""
+        if field.fieldtype in ("Table", "Table MultiSelect"):
+            doctype = field.options
+            if not doctype:
+                return None
+
+            import_statment, cls_name = self._get_doctype_imports(doctype)
+            self.type_check_imports.add(import_statment)
+            return f"[{cls_name}]"
+
+        return None
+
+    @staticmethod
+    def _validate_code(code: str) -> bool:
+        """Make sure whatever code Frappe adds dynamically is valid python."""
+        try:
+            ast.parse(code)
+            return True
+        except Exception:
+            frappe.msgprint(frappe._("Failed to export python type hints"), alert=True)
+            return False
+
+    def _guess_indentation(
+        self,
+    ) -> None:
+        from token import INDENT
+
+        with self.controller_path.open() as f:
+            for token in tokenize.generate_tokens(f.readline):
+                if token.type == INDENT:
+                    if "\t" in token.string:
+                        self.indent = "\t"
+                    else:
+                        # TODO: any other custom indent not supported
+                        # Ideally this should be longest common substring but I don't l33tc0de.
+                        # If someone really needs it, add support via hooks.
+                        self.indent = " " * 4
+                    break
+
+
+def doctype_on_update(doc: Any, method: str | None = None) -> None:
+    command_ctx = click.get_current_context(silent=True)
+    if command_ctx and command_ctx.command.name == "migrate":
+        return
+    TypeExporter(doc).export_types()
