@@ -1,3 +1,25 @@
 """Typed helpers for Frappe documents and email."""
 
+from frappe_espresso.documents import (
+    MultipleMatchingRecords,
+    get_cached_doc,
+    get_doc,
+    get_doc_or_none,
+    get_last_doc,
+    get_list_of_docs,
+    get_single_doc,
+    new_doc,
+)
+
 __version__ = "0.0.0"
+
+__all__ = [
+    "MultipleMatchingRecords",
+    "get_cached_doc",
+    "get_doc",
+    "get_doc_or_none",
+    "get_last_doc",
+    "get_list_of_docs",
+    "get_single_doc",
+    "new_doc",
+]
