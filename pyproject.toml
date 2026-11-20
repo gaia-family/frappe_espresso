@@ -67,7 +67,7 @@ strict_equality = true
 pretty = true
 
 [[tool.mypy.overrides]]
-# Frappe is not installed in the lint job. The test job added later type-checks
-# against a real Frappe install.
+# Frappe ships no type information (no py.typed marker), so its imports are typed
+# as Any whether or not Frappe is installed.
 module = ["frappe", "frappe.*"]
 ignore_missing_imports = true
