@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- **Document helpers:** `get_doc`, `get_doc_or_none`, `new_doc`, `get_cached_doc`, `get_last_doc`, `get_list_of_docs` and `get_single_doc` take a controller class and return typed instances. `get_single_doc` raises `MultipleMatchingRecords` when more than one document matches.
+- **`sendmail`:** sends through `frappe.sendmail` and records the email as a Communication with timeline links and a tracking pixel. `set_tracking_base_url` sets the pixel's base URL.
+- **Type exporter:** writes field types, Select Enums and `_doctype` into each DocType's controller when the DocType is saved.
+- **Semgrep rules:** seven rules for apps that use the package.
+
+Tested with Frappe v15.118.0 on Python 3.11.
+
+### Known issues
+
+The tests pin each of these, so a fix has to change its test on purpose.
+
+- `get_doc` and `get_cached_doc` skip permission checks unless the caller passes `ignore_permissions=False`.
+- With `ignore_permissions=False` and filters instead of a name, a user without permission gets `AttributeError` from `get_doc` instead of `frappe.PermissionError`.
+- `get_doc_or_none` turns `frappe.flags.mute_messages` off afterwards, even if it was on before.
+- `get_list_of_docs` loads each document with its own query.
+- When it creates a Communication, `sendmail` adds `tracking_pixel` to the `args` dict the caller passed in.
+- `sendmail` types its extra keyword arguments as `dict[str, Any]`, so type checkers reject extra arguments that aren't dicts, although they work at runtime.
+- The type exporter checks that the generated controller parses but writes the Enum file without checking it. A Select option such as `1st` produces a `_types.py` that isn't valid Python.
