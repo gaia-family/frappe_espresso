@@ -1,0 +1,11 @@
+rules:
+  - id: avoid-frappe-db-commit
+    pattern: frappe.db.commit(...)
+    message: |
+      Avoid `frappe.db.commit()`. It ends the current transaction, so a later failure in
+      the same request, job or patch can no longer be rolled back, leaving the database
+      partly written. Frappe commits at the right points already: after a request or a
+      background job succeeds, and after a patch's `execute()` returns.
+      For a genuine exception, add a `# nosemgrep` comment on that line.
+    languages: [python]
+    severity: ERROR

@@ -1,0 +1,21 @@
+rules:
+  - id: use-espresso-get-doc
+    patterns:
+      - pattern-either:
+          - pattern: frappe.get_doc(...)
+          - pattern: frappe.get_cached_doc(...)
+          - pattern: frappe.new_doc(...)
+    message: |
+      Use `get_doc`, `new_doc` or `get_cached_doc` from `frappe_espresso` instead of
+      `frappe.get_doc()`, `frappe.new_doc()` or `frappe.get_cached_doc()`, so the result
+      is typed as the DocType's controller class.
+
+      `import frappe_espresso as espresso`, then for example
+      `espresso.get_doc(MyDocType, name)`. The first argument is the controller class
+      (`MyDocType`), not the DocType name as a string (`"My DocType"`).
+    languages: [python]
+    severity: ERROR
+    paths:
+      exclude:
+        - "**/patches/**"
+        - "**/commands/**"

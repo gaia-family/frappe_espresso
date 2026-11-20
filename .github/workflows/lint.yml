@@ -24,3 +24,24 @@ jobs:
         run: ruff format --check .
       - name: Mypy
         run: mypy
+
+  semgrep-rules:
+    runs-on: ubuntu-latest
+    env:
+      SEMGREP_ENABLE_VERSION_CHECK: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install package with dev tools
+        run: pip install -e ".[dev]"
+      - name: Rule tests
+        run: semgrep --metrics=off --test --config src/frappe_espresso/semgrep semgrep_tests
+      - name: Path exclusions
+        run: python scripts/check_semgrep_exclusions.py
+      - name: README command finds the rules without Frappe installed
+        run: |
+          rules_dir="$(python -c "import importlib.util, pathlib; print(pathlib.Path(importlib.util.find_spec('frappe_espresso').origin).parent / 'semgrep')")"
+          test -f "$rules_dir/avoid-frappe-db-commit.yaml"
+          ! python -c "import frappe" 2>/dev/null

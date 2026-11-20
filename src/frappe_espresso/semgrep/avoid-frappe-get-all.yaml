@@ -1,0 +1,18 @@
+rules:
+  - id: avoid-frappe-get-all
+    patterns:
+      - pattern-either:
+          - pattern: frappe.get_all(...)
+          - pattern: frappe.db.get_all(...)
+    message: |
+      Use `frappe.get_list()` instead of `frappe.get_all()`, which skips user permissions.
+    languages: [python]
+    severity: WARNING
+    fix-regex:
+      regex: frappe(\.db)?\.get_all
+      replacement: frappe.get_list
+    paths:
+      exclude:
+        - "**/patches/**"
+        - "**/commands/**"
+        - "**/test_*.py"

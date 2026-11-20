@@ -1,0 +1,23 @@
+rules:
+  - id: global-imports-must-end-with-noqa
+    # Generic (text) mode, because the Python parser drops comments and so can't see
+    # the block's begin and end markers.
+    languages: [generic]
+    paths:
+      include:
+        - "*.py"
+    options:
+      generic_ellipsis_max_span: 1000
+    patterns:
+      - pattern-inside: |
+          # begin: global imports
+          ...
+          # end: global imports
+      # One import statement: a single line, or a parenthesized import up to its ")".
+      - pattern-regex: '(?m)^[ \t]*(?:from[ \t]+\S+[ \t]+)?import[ \t]+(?:\([^)]*\)[^\n]*|[^\n(]*)$'
+      - pattern-not-regex: '(?m)#[ \t]*noqa[ \t]*$'
+    message: |
+      Import statements inside the type exporter's global imports block must end with
+      `# noqa`. The exporter rewrites the block, so any other import there is lost on
+      the next export: move it outside the block.
+    severity: ERROR
