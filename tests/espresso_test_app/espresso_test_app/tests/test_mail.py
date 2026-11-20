@@ -1,0 +1,296 @@
+"""Tests for frappe_espresso.mail.
+
+Carried over from memberships-app's test_espresso_sendmail.py, with its Bundle Membership
+Agreements swapped for the test app's Espresso Test Note and its role users swapped for a
+user created here. The tracking URL tests are new: memberships-app hard-coded that URL.
+"""
+
+from typing import Final
+from unittest.mock import Mock, patch
+
+import frappe
+from frappe.email.doctype.email_queue.email_queue import EmailQueue
+from frappe.model.document import Document
+from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_url
+
+from espresso_test_app.espresso_test_app.doctype.espresso_test_note.espresso_test_note import (
+    EspressoTestNote,
+)
+import frappe_espresso as espresso
+
+TEST_SENDER: Final = "Example <noreply@example.com>"
+TEST_USER: Final = "espresso-sender@example.com"
+PIXEL_PATH: Final = "/api/method/frappe.core.doctype.communication.email.mark_email_as_seen?name="
+
+
+def make_note() -> EspressoTestNote:
+    note = espresso.new_doc(EspressoTestNote)
+    note.title = frappe.generate_hash(length=12)
+    note.insert()
+    return note
+
+
+class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        if not frappe.db.exists("User", TEST_USER):
+            user = frappe.new_doc("User")
+            user.email = TEST_USER
+            user.first_name = "Espresso"
+            user.send_welcome_email = 0
+            user.insert(ignore_permissions=True)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.note = make_note()
+
+    def tearDown(self) -> None:
+        espresso.set_tracking_base_url(None)
+        frappe.set_user("Administrator")
+        super().tearDown()
+
+    def communication_name(self) -> str | None:
+        name = frappe.db.exists(
+            "Communication", {"reference_doctype": self.note.doctype, "reference_name": self.note.name}
+        )
+        return str(name) if name else None
+
+    def trigger_sendmail_with_communication(
+        self, timeline_docs: list[Document] | None = None
+    ) -> EmailQueue | None:
+        return espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            reference_document=self.note,
+            timeline_link_documents=timeline_docs,
+            add_communication=True,
+            communication_content="Test Communication Content",
+        )
+
+    @patch("frappe.sendmail")
+    def test_sendmail_works_for_users_without_permissions(self, mock_sendmail: Mock) -> None:
+        timeline_docs: list[Document] = [make_note(), make_note()]
+
+        for user in (TEST_USER, "Guest"):
+            with self.subTest(user=user):
+                frappe.set_user(user)
+                result = self.trigger_sendmail_with_communication(timeline_docs)
+
+                self.assertIsNotNone(result)
+
+    @patch("frappe.sendmail")
+    def test_sendmail_creates_communication(self, mock_sendmail: Mock) -> None:
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            reference_document=self.note,
+            add_communication=True,
+            communication_content="Test Communication Content",
+        )
+
+        communication = self.communication_name()
+        self.assertIsNotNone(communication)
+        communication_doc = frappe.get_doc("Communication", communication)
+        self.assertEqual(communication_doc.content, "Test Communication Content")
+        self.assertEqual(communication_doc.reference_doctype, self.note.doctype)
+        self.assertEqual(communication_doc.reference_name, self.note.name)
+
+        kwargs = mock_sendmail.call_args.kwargs
+        self.assertEqual(kwargs["recipients"], "test@example.com")
+        self.assertEqual(kwargs["subject"], "Test Subject")
+        self.assertEqual(kwargs["message"], "Test Message")
+        self.assertEqual(kwargs["communication"], communication)
+        self.assertIn(f"{PIXEL_PATH}{communication}", kwargs["args"]["tracking_pixel"])
+
+    @patch("frappe.sendmail")
+    @patch("frappe_espresso.mail.make_communication")
+    def test_sendmail_no_communication_flag(self, mock_make_communication: Mock, mock_sendmail: Mock) -> None:
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            reference_document=self.note,
+            add_communication=False,
+        )
+
+        mock_make_communication.assert_not_called()
+        mock_sendmail.assert_called_once_with(
+            recipients="test@example.com",
+            subject="Test Subject",
+            message="Test Message",
+            add_unsubscribe_link=0,
+            sender=TEST_SENDER,
+            cc=None,
+            bcc=None,
+            send_priority=1,
+            now=None,
+            template=None,
+            args=None,
+            attachments=None,
+            reference_doctype=self.note.doctype,
+            reference_name=self.note.name,
+            delayed=True,
+            communication=None,
+        )
+
+    @patch("frappe.sendmail")
+    def test_sendmail_no_communication_content_uses_template(self, mock_sendmail: Mock) -> None:
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message Body",
+            reference_document=self.note,
+            add_communication=True,
+            template="espresso_test_email",
+            args={"body": "Test Message Body"},
+        )
+
+        rendered_content = frappe.render_template(
+            "espresso_test_app/templates/emails/espresso_test_email.html",
+            {"body": "Test Message Body"},
+            is_path=True,
+        )
+        communication = self.communication_name()
+        self.assertIsNotNone(communication)
+        communication_doc = frappe.get_doc("Communication", communication)
+        self.assertEqual(communication_doc.content, rendered_content)
+
+        kwargs = mock_sendmail.call_args.kwargs
+        self.assertEqual(kwargs["message"], "Test Message Body")
+        self.assertEqual(kwargs["template"], "espresso_test_email")
+        self.assertEqual(kwargs["args"]["body"], "Test Message Body")
+        self.assertIn("tracking_pixel", kwargs["args"])
+        self.assertEqual(kwargs["communication"], communication)
+
+    @patch("frappe.sendmail")
+    def test_sendmail_no_communication_content_or_template_uses_message(self, mock_sendmail: Mock) -> None:
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Plain message",
+            reference_document=self.note,
+            add_communication=True,
+        )
+
+        communication_doc = frappe.get_doc("Communication", self.communication_name())
+        self.assertEqual(communication_doc.content, "Plain message")
+
+    @patch("frappe.sendmail")
+    def test_sendmail_with_timeline_link_documents(self, mock_sendmail: Mock) -> None:
+        timeline_doc_1 = make_note()
+        timeline_doc_2 = make_note()
+
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            reference_document=self.note,
+            communication_content="Test Communication Content",
+            add_communication=True,
+            timeline_link_documents=[timeline_doc_1, timeline_doc_2],
+        )
+
+        communication = self.communication_name()
+        self.assertIsNotNone(communication)
+        communication_doc = frappe.get_doc("Communication", communication)
+        # Kept from memberships-app: a "_Test" link can appear under the test runner only.
+        links = [link.link_name for link in communication_doc.timeline_links if link.link_name != "_Test"]
+        self.assertEqual(sorted(links), sorted([timeline_doc_1.name, timeline_doc_2.name]))
+
+        kwargs = mock_sendmail.call_args.kwargs
+        self.assertEqual(kwargs["communication"], communication)
+        self.assertIn(f"{PIXEL_PATH}{communication}", kwargs["args"]["tracking_pixel"])
+
+    @patch("frappe.sendmail")
+    def test_sendmail_error_deletes_communication(self, mock_sendmail: Mock) -> None:
+        mock_sendmail.side_effect = Exception("Email sending failed")
+
+        with self.assertRaises(Exception) as context:
+            espresso.sendmail(
+                recipients="test@example.com",
+                sender=TEST_SENDER,
+                subject="Test Subject",
+                message="Test Message",
+                reference_document=self.note,
+                add_communication=True,
+                communication_content="Test Communication Content",
+            )
+
+        self.assertEqual(str(context.exception), "Email sending failed")
+        self.assertIsNone(self.communication_name())
+        mock_sendmail.assert_called_once()
+
+    @patch("frappe.sendmail")
+    def test_no_tracking_pixel_when_communication_disabled(self, mock_sendmail: Mock) -> None:
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            reference_document=self.note,
+            add_communication=False,
+            template="base_email_template",
+            args={"body": "Test body content"},
+        )
+
+        self.assertIsNone(self.communication_name())
+        mock_sendmail.assert_called_once_with(
+            recipients="test@example.com",
+            subject="Test Subject",
+            message="Test Message",
+            add_unsubscribe_link=0,
+            sender=TEST_SENDER,
+            cc=None,
+            bcc=None,
+            send_priority=1,
+            now=None,
+            template="base_email_template",
+            args={"body": "Test body content"},
+            attachments=None,
+            reference_doctype=self.note.doctype,
+            reference_name=self.note.name,
+            delayed=True,
+            communication=None,
+        )
+
+    @patch("frappe.sendmail")
+    def test_tracking_pixel_uses_site_url_by_default(self, mock_sendmail: Mock) -> None:
+        self.trigger_sendmail_with_communication()
+
+        communication = self.communication_name()
+        self.assertEqual(
+            mock_sendmail.call_args.kwargs["args"]["tracking_pixel"],
+            f"{get_url()}{PIXEL_PATH}{communication}",
+        )
+
+    @patch("frappe.sendmail")
+    def test_tracking_pixel_uses_configured_base_url(self, mock_sendmail: Mock) -> None:
+        espresso.set_tracking_base_url(lambda: "https://hooks.example.com")
+
+        self.trigger_sendmail_with_communication()
+
+        communication = self.communication_name()
+        self.assertEqual(
+            mock_sendmail.call_args.kwargs["args"]["tracking_pixel"],
+            f"https://hooks.example.com{PIXEL_PATH}{communication}",
+        )
+
+    def test_blank_sender_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            espresso.sendmail(
+                recipients="test@example.com",
+                sender=" ",
+                subject="Test Subject",
+                message="Test Message",
+                reference_document=self.note,
+            )
