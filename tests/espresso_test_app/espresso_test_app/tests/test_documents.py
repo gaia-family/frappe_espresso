@@ -52,6 +52,26 @@ class TestDocumentRetrieval(FrappeTestCase):  # type: ignore[misc] # Class canno
 
         self.assertIsNone(result)
 
+    def test_get_doc_or_none_does_not_show_the_not_found_message(self) -> None:
+        frappe.local.message_log = []
+
+        espresso.get_doc_or_none(EspressoTestNote, "NONEXISTENT-NOTE-ID")
+
+        self.assertEqual(frappe.local.message_log, [])
+
+    def test_get_doc_or_none_restores_message_muting(self) -> None:
+        note = make_note()
+        for name in (note.name, "NONEXISTENT-NOTE-ID"):
+            for setting in (True, False):
+                with self.subTest(name=name, setting=setting):
+                    frappe.flags.mute_messages = setting
+                    try:
+                        espresso.get_doc_or_none(EspressoTestNote, name)
+
+                        self.assertIs(frappe.flags.mute_messages, setting)
+                    finally:
+                        frappe.flags.mute_messages = False
+
     def test_get_list_of_docs_returns_full_documents(self) -> None:
         notes = [make_note(), make_note(status="Closed"), make_note()]
 
@@ -274,16 +294,6 @@ class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot 
                 espresso.get_doc(EspressoTestNote, {"title": title}, ignore_permissions=False)
         finally:
             frappe.set_user("Administrator")
-
-    def test_get_doc_or_none_turns_message_muting_off_afterwards(self) -> None:
-        # Known issue: the caller's setting should be restored, not forced off.
-        frappe.flags.mute_messages = True
-        try:
-            espresso.get_doc_or_none(EspressoTestNote, "NONEXISTENT-NOTE-ID")
-
-            self.assertFalse(frappe.flags.mute_messages)
-        finally:
-            frappe.flags.mute_messages = False
 
     def test_get_list_of_docs_calls_get_doc_for_each_row(self) -> None:
         # Known issue: after listing the names, each document is loaded with its own get_doc
