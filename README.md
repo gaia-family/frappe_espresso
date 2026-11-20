@@ -2,7 +2,56 @@
 
 Typed helpers for [Frappe](https://frappeframework.com): load, create and query documents as their own controller classes, and send emails that are logged as Communications.
 
-It is not ready for use until the first release.
+Tested with Frappe 15 (v15.118.0) on Python 3.11.
+
+## Install
+
+Install it into your bench's virtualenv, or list it in your app's dependencies:
+
+```bash
+./env/bin/pip install "frappe-espresso @ git+https://github.com/gaia-family/frappe-espresso@v0.1.0"
+```
+
+## Usage
+
+Each helper takes a DocType's controller class rather than the DocType's name, and returns an instance of that class, typed as such:
+
+```python
+import frappe_espresso as espresso
+
+from my_app.my_module.doctype.note.note import Note
+
+note = espresso.get_doc(Note, "NOTE-0001")  # typed as Note
+note = espresso.get_doc(Note, {"title": "Hello"})  # by filters
+maybe = espresso.get_doc_or_none(Note, "NOTE-0001")  # None if it doesn't exist
+cached = espresso.get_cached_doc(Note, "NOTE-0001")
+draft = espresso.new_doc(Note)  # unsaved
+latest = espresso.get_last_doc(Note, filters={"status": "Open"})  # most recently created
+open_notes = espresso.get_list_of_docs(Note, filters={"status": "Open"})  # full documents
+# None or the one match; raises MultipleMatchingRecords if several match.
+only = espresso.get_single_doc(Note, filters={"title": "Hello"})
+```
+
+The controller class needs a `_doctype` attribute naming its DocType, such as `_doctype: str = "Note"`. The type exporter below writes it for you.
+
+**Permissions:** `get_doc` and `get_cached_doc` skip permission checks unless you pass `ignore_permissions=False`.
+
+`sendmail` sends an email through `frappe.sendmail` and records it as a Communication on `reference_document`, with a tracking pixel and optional timeline links:
+
+```python
+espresso.sendmail(
+    recipients="member@example.com",
+    sender="Example <noreply@example.com>",
+    subject="Welcome",
+    template="welcome",
+    args={"name": "Ada"},
+    reference_document=note,
+)
+```
+
+The tracking pixel points at Frappe's site URL. To use another base URL, call `espresso.set_tracking_base_url(lambda: "https://example.com")` once at startup.
+
+See [CHANGELOG.md](CHANGELOG.md) for known issues.
 
 ## Development
 
