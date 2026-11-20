@@ -72,10 +72,21 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
 
         for user in (TEST_USER, "Guest"):
             with self.subTest(user=user):
+                frappe.set_user("Administrator")
+                self.note = make_note()
                 frappe.set_user(user)
-                result = self.trigger_sendmail_with_communication(timeline_docs)
 
-                self.assertIsNotNone(result)
+                self.trigger_sendmail_with_communication(timeline_docs)
+
+                frappe.set_user("Administrator")
+                communication = self.communication_name()
+                self.assertIsNotNone(communication)
+                communication_doc = frappe.get_doc("Communication", communication)
+                links = [
+                    link.link_name for link in communication_doc.timeline_links if link.link_name != "_Test"
+                ]
+                self.assertEqual(sorted(links), sorted(doc.name for doc in timeline_docs))
+                self.assertEqual(mock_sendmail.call_args.kwargs["communication"], communication)
 
     @patch("frappe.sendmail")
     def test_sendmail_creates_communication(self, mock_sendmail: Mock) -> None:
