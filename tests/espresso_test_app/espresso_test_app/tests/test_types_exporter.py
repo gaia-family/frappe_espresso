@@ -5,7 +5,6 @@ exporter's output with the expected files in `types_exporter_test_files`. Creati
 DocType writes its files only in developer mode, so the test site needs `developer_mode` set.
 """
 
-import ast
 from datetime import datetime
 import os
 from pathlib import Path
@@ -267,12 +266,11 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertEqual(type_exporter.controller_path.read_text(), before)
         self.assertFalse(type_exporter.types_file_path.exists())
 
-    def test_enum_file_is_written_even_when_it_does_not_parse(self) -> None:
-        # Known issue: only the controller is checked before writing, not the Enum file.
-        # A Select option such as "1st" becomes an Enum member name that isn't valid Python.
+    def test_enum_code_that_does_not_parse_is_not_written(self) -> None:
         name = "Types Exporter Test DocType"
         TypeExporter(frappe.get_doc("DocType", name)).export_types()
         doctype = frappe.get_doc("DocType", name)
+        # "1st" becomes an Enum member name, which isn't a valid Python identifier.
         doctype.append(
             "fields",
             {"fieldname": "rank", "fieldtype": "Select", "label": "Rank", "options": "1st\n2nd", "reqd": 1},
@@ -281,10 +279,11 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         controller_before = type_exporter.controller_path.read_text()
         enums_before = type_exporter.types_file_path.read_text()
         try:
-            type_exporter.export_types()
+            with self.assertRaisesRegex(Exception, "Failed to generate valid code"):
+                type_exporter.export_types()
 
-            with self.assertRaises(SyntaxError):
-                ast.parse(type_exporter.types_file_path.read_text())
+            self.assertEqual(type_exporter.controller_path.read_text(), controller_before)
+            self.assertEqual(type_exporter.types_file_path.read_text(), enums_before)
         finally:
             type_exporter.controller_path.write_text(controller_before)
             type_exporter.types_file_path.write_text(enums_before)
