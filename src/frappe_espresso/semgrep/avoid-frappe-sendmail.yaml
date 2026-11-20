@@ -1,0 +1,12 @@
+rules:
+  - id: avoid-frappe-sendmail
+    pattern: frappe.sendmail(...)
+    message: |
+      Use `espresso.sendmail()` (`import frappe_espresso as espresso`) instead of
+      `frappe.sendmail()`. It also records the email as a Communication on the related
+      documents.
+    languages: [python]
+    severity: WARNING
+    fix-regex:
+      regex: frappe\.sendmail
+      replacement: espresso.sendmail
