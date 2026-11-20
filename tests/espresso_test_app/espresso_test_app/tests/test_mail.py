@@ -82,9 +82,7 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
                 communication = self.communication_name()
                 self.assertIsNotNone(communication)
                 communication_doc = frappe.get_doc("Communication", communication)
-                links = [
-                    link.link_name for link in communication_doc.timeline_links if link.link_name != "_Test"
-                ]
+                links = [link.link_name for link in communication_doc.timeline_links]
                 self.assertEqual(sorted(links), sorted(doc.name for doc in timeline_docs))
                 self.assertEqual(mock_sendmail.call_args.kwargs["communication"], communication)
 
@@ -106,6 +104,10 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         self.assertEqual(communication_doc.content, "Test Communication Content")
         self.assertEqual(communication_doc.reference_doctype, self.note.doctype)
         self.assertEqual(communication_doc.reference_name, self.note.name)
+        self.assertEqual(communication_doc.sender, "noreply@example.com")
+        self.assertEqual(communication_doc.sender_full_name, "Example")
+        self.assertEqual(communication_doc.subject, "Test Subject")
+        self.assertEqual(communication_doc.recipients, "test@example.com")
 
         kwargs = mock_sendmail.call_args.kwargs
         self.assertEqual(kwargs["recipients"], "test@example.com")
@@ -116,7 +118,7 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
 
     @patch("frappe.sendmail")
     @patch("frappe_espresso.mail.make_communication")
-    def test_sendmail_no_communication_flag(self, mock_make_communication: Mock, mock_sendmail: Mock) -> None:
+    def test_sendmail_without_communication(self, mock_make_communication: Mock, mock_sendmail: Mock) -> None:
         espresso.sendmail(
             recipients="test@example.com",
             sender=TEST_SENDER,
@@ -124,9 +126,12 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
             message="Test Message",
             reference_document=self.note,
             add_communication=False,
+            template="espresso_test_email",
+            args={"body": "Test body content"},
         )
 
         mock_make_communication.assert_not_called()
+        # No tracking pixel is added to the template args.
         mock_sendmail.assert_called_once_with(
             recipients="test@example.com",
             subject="Test Subject",
@@ -137,13 +142,58 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
             bcc=None,
             send_priority=1,
             now=None,
-            template=None,
-            args=None,
+            template="espresso_test_email",
+            args={"body": "Test body content"},
             attachments=None,
             reference_doctype=self.note.doctype,
             reference_name=self.note.name,
             delayed=True,
             communication=None,
+        )
+
+    @patch("frappe.sendmail")
+    def test_sendmail_passes_every_argument_through(self, mock_sendmail: Mock) -> None:
+        attachments = [{"fname": "note.txt", "fcontent": "Hello"}]
+
+        espresso.sendmail(
+            recipients=["first@example.com", "second@example.com"],
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            delayed=False,
+            reference_document=self.note,
+            add_unsubscribe_link=1,
+            attachments=attachments,
+            cc=["cc@example.com"],
+            bcc=["bcc@example.com"],
+            send_priority=5,
+            now=True,
+            template="espresso_test_email",
+            args={"body": "Test body content"},
+            add_communication=False,
+            # Known issue: sendmail types **kwargs as dict[str, Any], so mypy rejects any extra
+            # keyword argument that isn't a dict.
+            reply_to="reply@example.com",  # type: ignore[arg-type]
+        )
+
+        mock_sendmail.assert_called_once_with(
+            recipients=["first@example.com", "second@example.com"],
+            subject="Test Subject",
+            message="Test Message",
+            add_unsubscribe_link=1,
+            sender=TEST_SENDER,
+            cc=["cc@example.com"],
+            bcc=["bcc@example.com"],
+            send_priority=5,
+            now=True,
+            template="espresso_test_email",
+            args={"body": "Test body content"},
+            attachments=attachments,
+            reference_doctype=self.note.doctype,
+            reference_name=self.note.name,
+            delayed=False,
+            communication=None,
+            reply_to="reply@example.com",
         )
 
     @patch("frappe.sendmail")
@@ -209,8 +259,7 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         communication = self.communication_name()
         self.assertIsNotNone(communication)
         communication_doc = frappe.get_doc("Communication", communication)
-        # The test runner can add a timeline link to its "_Test" record; leave it out.
-        links = [link.link_name for link in communication_doc.timeline_links if link.link_name != "_Test"]
+        links = [link.link_name for link in communication_doc.timeline_links]
         self.assertEqual(sorted(links), sorted([timeline_doc_1.name, timeline_doc_2.name]))
 
         kwargs = mock_sendmail.call_args.kwargs
@@ -237,39 +286,6 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         mock_sendmail.assert_called_once()
 
     @patch("frappe.sendmail")
-    def test_no_tracking_pixel_when_communication_disabled(self, mock_sendmail: Mock) -> None:
-        espresso.sendmail(
-            recipients="test@example.com",
-            sender=TEST_SENDER,
-            subject="Test Subject",
-            message="Test Message",
-            reference_document=self.note,
-            add_communication=False,
-            template="base_email_template",
-            args={"body": "Test body content"},
-        )
-
-        self.assertIsNone(self.communication_name())
-        mock_sendmail.assert_called_once_with(
-            recipients="test@example.com",
-            subject="Test Subject",
-            message="Test Message",
-            add_unsubscribe_link=0,
-            sender=TEST_SENDER,
-            cc=None,
-            bcc=None,
-            send_priority=1,
-            now=None,
-            template="base_email_template",
-            args={"body": "Test body content"},
-            attachments=None,
-            reference_doctype=self.note.doctype,
-            reference_name=self.note.name,
-            delayed=True,
-            communication=None,
-        )
-
-    @patch("frappe.sendmail")
     def test_tracking_pixel_uses_site_url_by_default(self, mock_sendmail: Mock) -> None:
         self.trigger_sendmail_with_communication()
 
@@ -291,6 +307,24 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
             f"https://hooks.example.com{PIXEL_PATH}{communication}",
         )
 
+    @patch("frappe.sendmail")
+    def test_tracking_base_url_is_read_for_each_email(self, mock_sendmail: Mock) -> None:
+        base_url = "https://one.example.com"
+        espresso.set_tracking_base_url(lambda: base_url)
+        self.trigger_sendmail_with_communication()
+        first = self.communication_name()
+
+        base_url = "https://two.example.com"
+        self.note = make_note()
+        self.trigger_sendmail_with_communication()
+        second = self.communication_name()
+
+        pixels = [call.kwargs["args"]["tracking_pixel"] for call in mock_sendmail.call_args_list]
+        self.assertEqual(
+            pixels,
+            [f"https://one.example.com{PIXEL_PATH}{first}", f"https://two.example.com{PIXEL_PATH}{second}"],
+        )
+
     def test_blank_sender_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             espresso.sendmail(
@@ -300,3 +334,24 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
                 message="Test Message",
                 reference_document=self.note,
             )
+
+
+class TestSendmailCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    """Known issues, pinned so that a fix has to change these tests on purpose."""
+
+    @patch("frappe.sendmail")
+    def test_tracking_pixel_is_added_to_the_callers_args(self, mock_sendmail: Mock) -> None:
+        # Known issue: sendmail should not change the dict the caller passed in.
+        args = {"body": "Test body content"}
+
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            reference_document=make_note(),
+            template="espresso_test_email",
+            args=args,
+        )
+
+        self.assertIn("tracking_pixel", args)
