@@ -1,0 +1,101 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (Frappe ${{ matrix.frappe }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Frappe framework versions, passed to `bench init --version`. Matches the
+        # version memberships-app runs today. Later Frappe majors get added here.
+        frappe: ["v15.118.0"]
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        # A cold mariadb-install-db can take 30s, so give the health check a start period.
+        options: --health-cmd="mariadb-admin ping" --health-start-period=60s --health-interval=5s --health-timeout=5s --health-retries=6
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11.6"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.13.0"
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mariadb-client
+
+      - name: Configure MariaDB
+        run: |
+          # Frappe needs utf8mb4. Copy the setting into the service container and restart it.
+          cat > /tmp/mariadb-custom.cnf << 'CNF'
+          [mariadb]
+          character_set_server = utf8mb4
+          collation_server = utf8mb4_unicode_ci
+          CNF
+          container_id=$(docker ps --filter "publish=3306" --format "{{.ID}}")
+          docker cp /tmp/mariadb-custom.cnf "$container_id":/etc/mysql/conf.d/custom.cnf
+          docker restart "$container_id"
+          for i in $(seq 1 30); do
+            mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SELECT 1;" > /dev/null 2>&1 && break
+            [ "$i" -eq 30 ] && { echo "MariaDB did not come back"; exit 1; }
+            sleep 2
+          done
+
+      - name: Install the bench CLI
+        # Same pins as memberships-app's deploy/images/bench-deploy/bench-requirements.txt.
+        run: pip install frappe-bench==5.31.0 setuptools==75.3.2
+
+      - name: Initialize bench
+        working-directory: /home/runner
+        run: |
+          bench init --version "${{ matrix.frappe }}" --skip-redis-config-generation --skip-assets \
+            --python "$(which python)" frappe-bench
+
+      - name: Install frappe-espresso and the test app
+        working-directory: /home/runner/frappe-bench
+        run: |
+          # `bench get-app` only accepts a repository root, so link and install the
+          # test app by hand, which is what `get-app --soft-link` does.
+          ln -s "$GITHUB_WORKSPACE/tests/espresso_test_app" apps/espresso_test_app
+          ./env/bin/pip install -e apps/espresso_test_app -e "$GITHUB_WORKSPACE"
+          echo espresso_test_app >> sites/apps.txt
+          # bench 5.31 seeds the virtualenv without pkg_resources; restore the pinned setuptools.
+          ./env/bin/pip install setuptools==75.3.2
+
+      - name: Create the test site
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench new-site --db-root-password root --admin-password admin test.localhost
+          bench --site test.localhost install-app espresso_test_app
+          bench --site test.localhost set-config allow_tests true
+
+      - name: Run tests
+        working-directory: /home/runner/frappe-bench
+        run: bench --site test.localhost run-tests --app espresso_test_app
