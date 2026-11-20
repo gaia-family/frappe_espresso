@@ -40,7 +40,7 @@ The controller class needs a `_doctype` attribute naming its DocType, such as `_
 
 ```python
 espresso.sendmail(
-    recipients="member@example.com",
+    recipients="user@example.com",
     sender="Example <noreply@example.com>",
     subject="Welcome",
     template="welcome",

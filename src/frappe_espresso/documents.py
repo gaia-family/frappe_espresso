@@ -167,11 +167,11 @@ def get_list_of_docs(
 
     Example:
         # Instead of:
-        for clinic_name_obj in frappe.get_list("Clinic"):
-            clinic = frappe.get_doc("Clinic", clinic_name_obj.name)
+        for row in frappe.get_list("Note"):
+            note = frappe.get_doc("Note", row.name)
 
         # Do:
-        for clinic in espresso.get_list_of_docs(Clinic):
+        for note in espresso.get_list_of_docs(Note):
             ...
     """
 
@@ -216,9 +216,9 @@ def get_single_doc(
         MultipleMatchingRecords: If more than one document matches the filters
 
     Example:
-        authorization = espresso.get_single_doc(Authorization, filters={"claim_id": claim.name})
-        if authorization:
-            authorization.claim_submitted()
+        note = espresso.get_single_doc(Note, filters={"title": "Hello"})
+        if note:
+            note.db_set("status", "Closed")
     """
     documents = get_list_of_docs(
         doctype_class,
