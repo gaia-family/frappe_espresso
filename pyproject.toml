@@ -17,6 +17,7 @@ classifiers = [
 ]
 dependencies = [
     # Frappe itself is installed and managed by bench, so it is not listed here.
+    "inflect>=7.5",
     "structlog>=25.2",
 ]
 
@@ -35,6 +36,9 @@ name = "frappe_espresso"
 [tool.ruff]
 line-length = 110
 target-version = "py311"
+# Type exporter fixtures: DocType definitions kept as memberships-app wrote them, and the
+# exporter's expected output, which is compared byte for byte.
+exclude = ["tests/espresso_test_app/espresso_test_app/tests/types_exporter_test_files/"]
 
 [tool.ruff.lint]
 select = ["F", "E", "W", "I", "UP", "B"]
@@ -59,6 +63,8 @@ docstring-code-format = true
 python_version = "3.11"
 files = ["src", "tests/espresso_test_app/espresso_test_app"]
 mypy_path = ["src", "tests/espresso_test_app"]
+# The expected files import modules that exist only while the exporter tests run.
+exclude = ["types_exporter_test_files/"]
 strict = true
 warn_redundant_casts = true
 warn_unused_ignores = true
