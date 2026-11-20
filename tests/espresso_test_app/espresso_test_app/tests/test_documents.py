@@ -53,20 +53,16 @@ class TestDocumentRetrieval(FrappeTestCase):  # type: ignore[misc] # Class canno
         self.assertIsNone(result)
 
     def test_get_list_of_docs_returns_full_documents(self) -> None:
-        note1 = make_note()
-        note2 = make_note()
-        note3 = make_note()
+        notes = [make_note(), make_note(status="Closed"), make_note()]
 
         results = espresso.get_list_of_docs(EspressoTestNote)
 
-        self.assertGreaterEqual(len(results), 3)
         for note in results:
             self.assertIsInstance(note, EspressoTestNote)
-            self.assertIsNotNone(note.name)
-        names = [n.name for n in results]
-        self.assertIn(note1.name, names)
-        self.assertIn(note2.name, names)
-        self.assertIn(note3.name, names)
+        loaded = {note.name: (note.title, note.status) for note in results}
+        for note in notes:
+            # Fields beyond `name` are loaded, which a plain frappe.get_list row would not have.
+            self.assertEqual(loaded[note.name], (note.title, note.status))
 
     def test_get_list_of_docs_with_filters(self) -> None:
         title = frappe.generate_hash(length=12)
@@ -179,14 +175,32 @@ class TestDocumentHelpers(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         self.assertIsInstance(result, EspressoTestNote)
         self.assertEqual(result.title, "Cached")
 
+    def test_get_cached_doc_returns_the_cached_copy(self) -> None:
+        note = make_note("Before")
+        espresso.get_cached_doc(EspressoTestNote, note.name)
+        # A raw update bypasses the document cache, so only an uncached load sees it.
+        frappe.db.sql("update `tabEspresso Test Note` set title = 'After' where name = %s", note.name)
+
+        self.assertEqual(espresso.get_cached_doc(EspressoTestNote, note.name).title, "Before")
+        self.assertEqual(espresso.get_doc(EspressoTestNote, note.name).title, "After")
+
     def test_get_last_doc_returns_most_recent_match(self) -> None:
         title = frappe.generate_hash(length=12)
         make_note(title)
         newest = make_note(title)
 
-        result = espresso.get_last_doc(EspressoTestNote, filters={"title": title}, order_by="creation desc")
+        result = espresso.get_last_doc(EspressoTestNote, filters={"title": title})
 
         self.assertEqual(result.name, newest.name)
+
+    def test_get_last_doc_uses_order_by(self) -> None:
+        title = frappe.generate_hash(length=12)
+        oldest = make_note(title)
+        make_note(title)
+
+        result = espresso.get_last_doc(EspressoTestNote, filters={"title": title}, order_by="creation asc")
+
+        self.assertEqual(result.name, oldest.name)
 
     def test_get_last_doc_raises_when_no_match(self) -> None:
         with self.assertRaises(frappe.DoesNotExistError):
@@ -221,6 +235,16 @@ class TestDocumentHelpers(FrappeTestCase):  # type: ignore[misc] # Class cannot 
                 espresso.get_cached_doc(EspressoTestNote, note.name, ignore_permissions=False)
         finally:
             frappe.set_user("Administrator")
+
+    def test_ignore_permissions_false_allows_a_user_with_permission(self) -> None:
+        note = make_note()
+
+        self.assertEqual(
+            espresso.get_doc(EspressoTestNote, note.name, ignore_permissions=False).name, note.name
+        )
+        self.assertEqual(
+            espresso.get_cached_doc(EspressoTestNote, note.name, ignore_permissions=False).name, note.name
+        )
 
 
 class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
@@ -261,8 +285,9 @@ class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         finally:
             frappe.flags.mute_messages = False
 
-    def test_get_list_of_docs_loads_each_document_separately(self) -> None:
-        # Known issue: each document is loaded with its own query.
+    def test_get_list_of_docs_calls_get_doc_for_each_row(self) -> None:
+        # Known issue: after listing the names, each document is loaded with its own get_doc
+        # call, so the database is queried again for every row.
         make_note()
         make_note()
         loads: list[Any] = []
