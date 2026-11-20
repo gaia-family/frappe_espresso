@@ -4,6 +4,12 @@ The first group is carried over from memberships-app's test_espresso.py, with Cl
 for the test app's DocTypes. The "Current behavior" group pins what the helpers do today,
 including known problems. Those tests say which planned fix will change them; that fix
 updates the test in the same PR.
+
+About the `assertIsInstance(result, EspressoTestNote)` checks: espresso does not build the
+object. It returns what `frappe.get_doc` returns and only casts it to the class it was given.
+These checks confirm that the runtime object matches the type espresso declares, which an
+`override_doctype_class` hook, for example, would break. The declared types themselves are
+checked statically by mypy in `check_types.py`.
 """
 
 from typing import Any
