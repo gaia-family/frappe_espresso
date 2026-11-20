@@ -11,7 +11,9 @@ permissions:
 jobs:
   tests:
     name: Tests (Frappe ${{ matrix.frappe }})
-    runs-on: ubuntu-latest
+    # Pinned: setup-python has no 3.11.6 build for ubuntu-latest (26.04), and
+    # memberships-app's CI runs on 24.04 too.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
