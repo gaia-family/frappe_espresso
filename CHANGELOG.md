@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `get_doc_or_none` restores `frappe.flags.mute_messages` to the caller's setting afterwards, instead of always turning it off.
+
 ## 0.1.0
 
 First release.

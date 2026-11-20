@@ -62,6 +62,7 @@ def get_doc_or_none(
     Returns:
         The document if found, None otherwise
     """
+    previous_mute_messages = frappe.flags.mute_messages
     try:
         # Mute messages to prevent "X not found" from reaching frontend
         frappe.flags.mute_messages = True
@@ -69,7 +70,7 @@ def get_doc_or_none(
     except frappe.DoesNotExistError:
         return None
     finally:
-        frappe.flags.mute_messages = False
+        frappe.flags.mute_messages = previous_mute_messages
 
 
 def new_doc(doctype_class: type[T], *args: Any, **kwargs: Any) -> T:
