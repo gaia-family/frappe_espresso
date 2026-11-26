@@ -134,10 +134,8 @@ def sendmail(
             send_email=False,
         ).get("name")
 
-        if args is None:
-            args = {}
-
-        args["tracking_pixel"] = _build_tracking_pixel_url(communication)
+        # A new dict, so the caller's args are left as they were.
+        args = {**(args or {}), "tracking_pixel": _build_tracking_pixel_url(communication)}
 
         if timeline_link_documents:
             communication_doc = frappe.get_doc("Communication", communication)  # nosemgrep

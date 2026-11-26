@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
+
 ## 0.1.1
 
 ### Fixed
