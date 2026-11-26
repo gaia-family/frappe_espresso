@@ -25,9 +25,6 @@ from espresso_test_app.espresso_test_app.doctype.espresso_test_order.espresso_te
 from espresso_test_app.espresso_test_app.doctype.espresso_test_order_item.espresso_test_order_item import (
     EspressoTestOrderItem,
 )
-from espresso_test_app.espresso_test_app.doctype.espresso_test_ticket.espresso_test_ticket import (
-    EspressoTestTicket,
-)
 from espresso_test_app.espresso_test_app.doctype.espresso_test_virtual_note.espresso_test_virtual_note import (
     EspressoTestVirtualNote,
 )
@@ -369,20 +366,16 @@ class TestGetListOfDocsLoading(FrappeTestCase):  # type: ignore[misc] # Class ca
     """get_list_of_docs loads documents in batches, and must build each one as frappe.get_doc does."""
 
     def test_documents_match_frappe_get_doc(self) -> None:
-        # The names sort opposite to the order asked for: orders by customer, items by position.
-        # Rows that came back in database order would then be in the wrong order.
+        # Asked for by customer, but created in the opposite order, and each order's items are named
+        # opposite to their positions. Rows that came back in database order would be in the wrong order.
         prefix = frappe.generate_hash(length=8)
         orders = []
-        for number, customer, items in (
-            (3, "A", []),
-            (2, "B", ["Beans", "Filters", "Mugs"]),
-            (1, "C", ["Mug"]),
-        ):
+        for customer, items in (("C", ["Mug"]), ("B", ["Beans", "Filters", "Mugs"]), ("A", [])):
             order = espresso.new_doc(EspressoTestOrder)
             order.customer = customer
             for position, item in enumerate(items):
-                order.append("items", {"name": f"{prefix}-{number}-{9 - position}", "item": item, "qty": 1})
-            order.insert(set_name=f"{prefix}-{number}", set_child_names=False)
+                order.append("items", {"name": f"{prefix}-{customer}-{9 - position}", "item": item, "qty": 1})
+            order.insert(set_child_names=False)
             orders.append(order)
 
         results = espresso.get_list_of_docs(
@@ -431,48 +424,52 @@ class TestGetListOfDocsLoading(FrappeTestCase):  # type: ignore[misc] # Class ca
         )
 
     def test_autoincrement_names_get_their_child_rows(self) -> None:
-        ticket = espresso.new_doc(EspressoTestTicket)
-        ticket.append("items", {"item": "Beans", "qty": 1})
-        ticket.insert()
+        order = make_order("Beans")
 
-        results = espresso.get_list_of_docs(EspressoTestTicket, filters={"name": ticket.name})
+        results = espresso.get_list_of_docs(EspressoTestOrder, filters={"name": order.name})
 
+        self.assertIsInstance(results[0].name, int)
         self.assertEqual([row.item for row in results[0].items], ["Beans"])
         self.assertEqual(
-            results[0].as_dict(), frappe.get_doc(EspressoTestTicket._doctype, ticket.name).as_dict()
+            results[0].as_dict(), frappe.get_doc(EspressoTestOrder._doctype, order.name).as_dict()
         )
 
     def test_virtual_child_tables_are_left_empty_and_not_queried(self) -> None:
-        ticket = espresso.new_doc(EspressoTestTicket)
-        ticket.insert()
-        results: list[EspressoTestTicket] = []
+        order = make_order()
+        results: list[EspressoTestOrder] = []
 
         queries = record_queries(
-            lambda: results.extend(
-                espresso.get_list_of_docs(EspressoTestTicket, filters={"name": ticket.name})
-            )
+            lambda: results.extend(espresso.get_list_of_docs(EspressoTestOrder, filters={"name": order.name}))
         )
 
         self.assertEqual(results[0].virtual_items, [])
         self.assertEqual([q for q in queries if "tabEspresso Test Virtual Item" in q], [])
 
     def test_child_rows_go_to_their_own_parent_doctype_and_table_field(self) -> None:
-        ticket = espresso.new_doc(EspressoTestTicket)
-        ticket.append("items", {"item": "Beans", "qty": 1})
-        ticket.append("extra_items", {"item": "Mug", "qty": 1})
-        ticket.insert()
-        # An Order with the same name as the ticket, whose rows are in the same child table.
         order = espresso.new_doc(EspressoTestOrder)
         order.customer = "Acme"
-        order.append("items", {"item": "Grinder", "qty": 1})
-        order.insert(set_name=str(ticket.name))
+        order.append("items", {"item": "Beans", "qty": 1})
+        order.append("extra_items", {"item": "Mug", "qty": 1})
+        order.insert()
+        # A row of the same child table for a parent of another DocType with the same name.
+        stray = frappe.get_doc(
+            {
+                "doctype": "Espresso Test Order Item",
+                "name": frappe.generate_hash(length=10),
+                "parent": str(order.name),
+                "parenttype": "Espresso Test Note",
+                "parentfield": "items",
+                "idx": 2,
+                "item": "Stray",
+                "qty": 1,
+            }
+        )
+        stray.db_insert()
 
-        tickets = espresso.get_list_of_docs(EspressoTestTicket, filters={"name": ticket.name})
-        orders = espresso.get_list_of_docs(EspressoTestOrder, filters={"name": order.name})
+        results = espresso.get_list_of_docs(EspressoTestOrder, filters={"name": order.name})
 
-        self.assertEqual([row.item for row in tickets[0].items], ["Beans"])
-        self.assertEqual([row.item for row in tickets[0].extra_items], ["Mug"])
-        self.assertEqual([row.item for row in orders[0].items], ["Grinder"])
+        self.assertEqual([row.item for row in results[0].items], ["Beans"])
+        self.assertEqual([row.item for row in results[0].extra_items], ["Mug"])
 
     def test_a_name_listed_twice_gives_two_documents(self) -> None:
         # Listing a child table column gives one row per child row, so the name repeats.
