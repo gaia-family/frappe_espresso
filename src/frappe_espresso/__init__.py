@@ -12,7 +12,7 @@ from frappe_espresso.documents import (
 )
 from frappe_espresso.mail import SendmailOptions, sendmail, set_tracking_base_url
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "MultipleMatchingRecords",
