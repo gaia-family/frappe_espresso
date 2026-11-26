@@ -171,7 +171,6 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
             template="espresso_test_email",
             args={"body": "Test body content"},
             add_communication=False,
-            # Extra keyword arguments are passed to frappe.sendmail, and mypy accepts any type.
             reply_to="reply@example.com",
         )
 
