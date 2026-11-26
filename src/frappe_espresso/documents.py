@@ -41,10 +41,13 @@ def get_doc(
     if not isinstance(ignore_permissions, bool):
         raise TypeError("ignore_permissions must be a boolean")
 
+    # Load first, then check, as Frappe's own APIs do: a missing document raises
+    # DoesNotExistError whether or not the user may read it.
+    doc = frappe.get_doc(doctype_class._doctype, name, *args, **kwargs)
     if not ignore_permissions:
-        frappe.has_permission(doctype=doctype_class._doctype, doc=name, throw=True)
+        doc.check_permission("read")
 
-    return cast(T, frappe.get_doc(doctype_class._doctype, name, *args, **kwargs))
+    return cast(T, doc)
 
 
 def get_doc_or_none(
@@ -102,10 +105,11 @@ def get_cached_doc(doctype_class: type[T], name: str | None = None, *args: Any, 
     if not isinstance(ignore_permissions, bool):
         raise TypeError("ignore_permissions must be a boolean")
 
+    doc = frappe.get_cached_doc(doctype_class._doctype, name, *args, **kwargs)
     if not ignore_permissions:
-        frappe.has_permission(doctype=doctype_class._doctype, doc=name, throw=True)
+        doc.check_permission("read")
 
-    return cast(T, frappe.get_cached_doc(doctype_class._doctype, name, *args, **kwargs))
+    return cast(T, doc)
 
 
 def get_last_doc(

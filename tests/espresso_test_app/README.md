@@ -4,6 +4,6 @@ A minimal Frappe app that exists only so frappe-espresso's tests have DocTypes t
 
 | DocType | Purpose |
 | --- | --- |
-| Espresso Test Note | A plain DocType |
+| Espresso Test Note | A plain DocType. Website Manager can read it but not write it, for permission tests. |
 | Espresso Test Order | A DocType with a child table |
 | Espresso Test Order Item | The child table of Espresso Test Order |

@@ -7,6 +7,7 @@
 - `get_doc_or_none` restores `frappe.flags.mute_messages` to the caller's setting afterwards, instead of always turning it off.
 - `sendmail`'s extra keyword arguments are typed by name, with the `SendmailOptions` TypedDict listing the `frappe.sendmail` parameters it passes through. They were typed `dict[str, Any]`, which rejected any value that wasn't a dict. Type checkers now accept those arguments, and reject unknown names, wrong types, and arguments `sendmail` sets itself, such as `reference_doctype`. The list follows Frappe v15.118.0: on earlier 15.x releases `x_priority`, `email_headers` and `redact_message_after_send` don't exist yet (they were added in v15.64.0, v15.72.0 and v15.116.0), and options added in Frappe 16, such as `raw_html`, aren't listed yet.
 - The type exporter checks that the Enum file parses before writing anything. A Select option such as `1st` used to produce a `_types.py` that wasn't valid Python; the export now fails and leaves the controller and Enum file as they were, as it already did for a controller that wouldn't parse.
+- With `ignore_permissions=False`, `get_doc` and `get_cached_doc` load the document first and then check that the user may read it, as Frappe's own APIs do. Loading by filters now raises `frappe.PermissionError` for a user without permission, instead of `AttributeError`. A missing document still raises `frappe.DoesNotExistError`.
 
 ## 0.1.0
 

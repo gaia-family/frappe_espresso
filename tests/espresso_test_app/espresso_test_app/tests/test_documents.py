@@ -256,6 +256,57 @@ class TestDocumentHelpers(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         finally:
             frappe.set_user("Administrator")
 
+    def test_ignore_permissions_false_checks_permission_when_loading_by_filters(self) -> None:
+        title = frappe.generate_hash(length=12)
+        note = make_note(title)
+
+        self.assertEqual(
+            espresso.get_doc(EspressoTestNote, {"title": title}, ignore_permissions=False).name, note.name
+        )
+        frappe.set_user("Guest")
+        try:
+            with self.assertRaises(frappe.PermissionError):
+                espresso.get_doc(EspressoTestNote, {"title": title}, ignore_permissions=False)
+        finally:
+            frappe.set_user("Administrator")
+
+    def test_ignore_permissions_false_reports_a_missing_document_as_missing(self) -> None:
+        # As in Frappe's own APIs, the document is loaded before the permission check, so a
+        # missing one is reported as missing even to a user who may not read it.
+        frappe.set_user("Guest")
+        try:
+            for name in ("NONEXISTENT-NOTE-ID", {"title": "NONEXISTENT-NOTE-TITLE"}):
+                with self.subTest(name=name), self.assertRaises(frappe.DoesNotExistError):
+                    espresso.get_doc(EspressoTestNote, name, ignore_permissions=False)
+            with self.assertRaises(frappe.DoesNotExistError):
+                espresso.get_cached_doc(EspressoTestNote, "NONEXISTENT-NOTE-ID", ignore_permissions=False)
+        finally:
+            frappe.set_user("Administrator")
+
+    def test_ignore_permissions_false_checks_read_permission(self) -> None:
+        # Espresso Test Note gives Website Manager read access only, so this user can read
+        # notes but not write them.
+        reader = "espresso-reader@example.com"
+        if not frappe.db.exists("User", reader):
+            user = frappe.new_doc("User")
+            user.email = reader
+            user.first_name = "Reader"
+            user.send_welcome_email = 0
+            user.append("roles", {"role": "Website Manager"})
+            user.insert(ignore_permissions=True)
+        note = make_note()
+        frappe.set_user(reader)
+        try:
+            self.assertFalse(frappe.has_permission("Espresso Test Note", "write"))
+            self.assertEqual(
+                espresso.get_doc(EspressoTestNote, note.name, ignore_permissions=False).name, note.name
+            )
+            self.assertEqual(
+                espresso.get_cached_doc(EspressoTestNote, note.name, ignore_permissions=False).name, note.name
+            )
+        finally:
+            frappe.set_user("Administrator")
+
     def test_ignore_permissions_false_allows_a_user_with_permission(self) -> None:
         note = make_note()
 
@@ -277,21 +328,6 @@ class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         try:
             self.assertEqual(espresso.get_doc(EspressoTestNote, note.name).name, note.name)
             self.assertEqual(espresso.get_cached_doc(EspressoTestNote, note.name).name, note.name)
-        finally:
-            frappe.set_user("Administrator")
-
-    def test_permission_check_with_filters_fails_with_attribute_error(self) -> None:
-        # Known issue: a user without permission should get frappe.PermissionError.
-        title = frappe.generate_hash(length=12)
-        note = make_note(title)
-
-        self.assertEqual(
-            espresso.get_doc(EspressoTestNote, {"title": title}, ignore_permissions=False).name, note.name
-        )
-        frappe.set_user("Guest")
-        try:
-            with self.assertRaises(AttributeError):
-                espresso.get_doc(EspressoTestNote, {"title": title}, ignore_permissions=False)
         finally:
             frappe.set_user("Administrator")
 
