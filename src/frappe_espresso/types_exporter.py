@@ -79,6 +79,10 @@ class TypeExporter:
         self._guess_indentation()
         new_code = self._generate_code()
         new_global_imports_code = self._generate_global_imports_code()
+        # Check the Enum file before writing anything, so a bad Select option leaves both
+        # the controller and the Enum file as they were.
+        if self.enum_definitions and not self._validate_code(self._enum_file_content()):
+            raise Exception(f"Failed to generate valid code while exporting types for {self.doctype}")
         self._replace_or_add_code(new_code, new_global_imports_code)
         self._export_enums()
         self._run_ruff()
@@ -131,11 +135,10 @@ class TypeExporter:
             return
 
         with self.types_file_path.open("w") as enum_file:
-            enum_file.write(
-                doctype_types_file_template.format(
-                    enum_definitions="\n\n".join(sorted(self.enum_definitions))
-                )
-            )
+            enum_file.write(self._enum_file_content())
+
+    def _enum_file_content(self) -> str:
+        return doctype_types_file_template.format(enum_definitions="\n\n".join(sorted(self.enum_definitions)))
 
     def _replace_or_add_code(self, new_code: str, new_global_imports_code: str) -> None:
         despaced_name = self.doctype.replace(" ", "")
