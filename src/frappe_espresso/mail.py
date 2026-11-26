@@ -1,7 +1,8 @@
 """Send email through Frappe and log it as a Communication on the related documents."""
 
 from collections.abc import Callable
-from typing import Any
+from datetime import date, datetime
+from typing import Any, Literal, TypedDict, Unpack
 
 import frappe
 from frappe.core.doctype.communication.email import _make as make_communication
@@ -14,6 +15,39 @@ import structlog
 logger = structlog.get_logger(__name__)
 
 _tracking_base_url_provider: Callable[[], str] | None = None
+
+
+class SendmailOptions(TypedDict, total=False):
+    """Optional arguments `sendmail` passes through to `frappe.sendmail` unchanged.
+
+    These are `frappe.sendmail`'s parameters that `sendmail` doesn't set itself, typed as
+    Frappe 15 uses them. Leaving out `content`, `doctype` and `name` is deliberate: they're
+    older names for `message`, `reference_doctype` and `reference_name`, which `sendmail` sets.
+    """
+
+    as_markdown: bool
+    unsubscribe_method: str | None
+    unsubscribe_params: dict[str, Any] | None
+    unsubscribe_message: str | None
+    reply_to: str | None
+    queue_separately: bool
+    message_id: str | None
+    in_reply_to: str | None
+    # A datetime, a date-time string, or a whole number of days from today.
+    send_after: datetime | date | str | int | None
+    expose_recipients: Literal["header", "footer"] | None
+    retry: int
+    read_receipt: bool | None
+    is_notification: bool
+    inline_images: list[dict[str, Any]] | None
+    # A title, or a [title, indicator color] pair.
+    header: str | list[str] | None
+    print_letterhead: bool
+    with_container: bool
+    email_read_tracker_url: str | None
+    x_priority: Literal[1, 3, 5]
+    email_headers: dict[str, str] | None
+    redact_message_after_send: bool
 
 
 def set_tracking_base_url(provider: Callable[[], str] | None) -> None:
@@ -54,7 +88,7 @@ def sendmail(
     add_communication: bool = True,
     communication_content: str | None = None,
     timeline_link_documents: list[Document] | None = None,
-    **kwargs: dict[str, Any],
+    **kwargs: Unpack[SendmailOptions],
 ) -> EmailQueue | None:
     """
     Abstraction of frappe.sendmail that allows for optional communication creation.

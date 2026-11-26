@@ -1,4 +1,4 @@
-"""Static type checks for frappe_espresso's document helpers.
+"""Static type checks for frappe_espresso's document helpers and sendmail.
 
 Espresso's main job is the static return type: `espresso.get_doc(EspressoTestOrder, name)` is
 typed as `EspressoTestOrder`, where `frappe.get_doc(...)` is `Any`. A runtime test cannot see
@@ -35,3 +35,28 @@ def check_result_is_not_any(name: str) -> None:
     # Any again (what plain frappe.get_doc gives), the assertion would pass, the ignore would
     # be unused, and mypy's warn_unused_ignores would fail CI.
     assert_type(espresso.get_doc(EspressoTestOrder, name), Any)  # type: ignore[assert-type]
+
+
+SENDER = "Example <noreply@example.com>"
+
+
+def check_sendmail_options() -> None:
+    # Accepted: frappe.sendmail parameters that sendmail passes through, with their types.
+    espresso.sendmail(
+        recipients="user@example.com",
+        sender=SENDER,
+        reply_to="reply@example.com",
+        send_after=3,
+        header=["Welcome", "green"],
+        expose_recipients="footer",
+        x_priority=5,
+    )
+
+    # Rejected. Each ignore must be needed: if mypy ever accepted one of these calls, the
+    # ignore would go unused and warn_unused_ignores would fail CI.
+    espresso.sendmail(recipients="user@example.com", sender=SENDER, reply_too="x@example.com")  # type: ignore[call-arg]
+    espresso.sendmail(recipients="user@example.com", sender=SENDER, x_priority=2)  # type: ignore[arg-type]
+    # Set by sendmail itself; passing it too would fail in frappe.sendmail at runtime.
+    espresso.sendmail(recipients="user@example.com", sender=SENDER, reference_doctype="Note")  # type: ignore[call-arg]
+    # An older name for reference_doctype, which sendmail sets.
+    espresso.sendmail(recipients="user@example.com", sender=SENDER, doctype="Note")  # type: ignore[call-arg]

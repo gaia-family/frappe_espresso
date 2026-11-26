@@ -10,12 +10,13 @@ from frappe_espresso.documents import (
     get_single_doc,
     new_doc,
 )
-from frappe_espresso.mail import sendmail, set_tracking_base_url
+from frappe_espresso.mail import SendmailOptions, sendmail, set_tracking_base_url
 
 __version__ = "0.1.0"
 
 __all__ = [
     "MultipleMatchingRecords",
+    "SendmailOptions",
     "get_cached_doc",
     "get_doc",
     "get_doc_or_none",
