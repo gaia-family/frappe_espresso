@@ -1,12 +1,15 @@
 """Typed helpers that load, create and query Frappe documents by controller class."""
 
 from collections.abc import Mapping, Sequence
-from typing import Any, TypeVar, cast, overload
+from typing import Any, Final, TypeVar, cast, overload
 
 import frappe
 from frappe.model.document import Document
 
 T = TypeVar("T", bound=Document)
+
+# The most documents get_list_of_docs loads in one query.
+BATCH_SIZE: Final = 1000
 
 
 class MultipleMatchingRecords(Exception):
@@ -156,7 +159,9 @@ def get_list_of_docs(
 ) -> list[T]:
     """Get a list of documents from the database.
 
-    This fetches full document objects, not just name dicts like frappe.get_list.
+    This fetches full document objects, not just name dicts like frappe.get_list. The names
+    come from frappe.get_list, with its filters and permission checks. The documents are then
+    loaded together: one query for every `BATCH_SIZE` documents, plus one per child table.
 
     Args:
         doctype_class: The doctype class of the document
@@ -183,8 +188,7 @@ def get_list_of_docs(
     if not hasattr(doctype_class, "_doctype"):
         raise AttributeError(f"Class {doctype_class.__name__} must have a _doctype attribute")
 
-    # Get list of names from frappe.get_list
-    names = frappe.get_list(
+    rows = frappe.get_list(
         doctype_class._doctype,
         filters=filters,
         fields=fields,
@@ -193,9 +197,54 @@ def get_list_of_docs(
         limit_start=limit_start,
         **kwargs,
     )
+    return cast(list[T], _load_docs(doctype_class._doctype, [row.name for row in rows]))
 
-    # Fetch full documents
-    return [get_doc(doctype_class, name_dict.name) for name_dict in names]
+
+def _load_docs(doctype: str, names: list[Any]) -> list[Document]:
+    """Load the named documents with their child tables, `BATCH_SIZE` documents per query.
+
+    Each document is built from all its columns and its child rows in `idx` order, as
+    `frappe.get_doc` builds it. The result has one document per name, in the order given.
+    """
+    meta = frappe.get_meta(doctype)
+    if meta.is_virtual:
+        # A virtual DocType has no table to query, so its controller loads each document.
+        return [frappe.get_doc(doctype, name) for name in names]
+
+    # A virtual child table has no rows to load. Building the document leaves it empty, as
+    # frappe.get_doc does.
+    table_fields = [df for df in meta.get_table_fields() if not frappe.get_meta(df.options).is_virtual]
+    # Autoincrement names are integers, but a child row's `parent` column is text, so the names
+    # are compared and matched as text.
+    keys = list(dict.fromkeys(str(name) for name in names))
+    rows: dict[str, dict[str, Any]] = {}
+    for start in range(0, len(keys), BATCH_SIZE):
+        batch = keys[start : start + BATCH_SIZE]
+        for row in frappe.db.get_values(doctype, {"name": ("in", batch)}, "*", as_dict=True, order_by=None):
+            row["doctype"] = doctype
+            rows[str(row["name"])] = row
+        for df in table_fields:
+            children = frappe.db.get_values(
+                df.options,
+                {"parent": ("in", batch), "parenttype": doctype, "parentfield": df.fieldname},
+                "*",
+                as_dict=True,
+                order_by="idx asc",
+            )
+            for child in children:
+                if parent := rows.get(child["parent"]):
+                    parent.setdefault(df.fieldname, []).append(child)
+
+    docs = []
+    for name in names:
+        row = rows.get(str(name))
+        if row is None:
+            frappe.throw(
+                frappe._("{0} {1} not found").format(frappe._(doctype), name),
+                frappe.DoesNotExistError(doctype=doctype),
+            )
+        docs.append(frappe.get_doc(row))
+    return docs
 
 
 def get_single_doc(

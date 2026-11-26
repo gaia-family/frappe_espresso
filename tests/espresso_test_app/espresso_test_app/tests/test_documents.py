@@ -8,6 +8,7 @@ the two can differ, for example under an `override_doctype_class` hook. The decl
 themselves are checked statically by mypy in `check_types.py`.
 """
 
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import patch
 
@@ -21,6 +22,15 @@ from espresso_test_app.espresso_test_app.doctype.espresso_test_note.espresso_tes
 from espresso_test_app.espresso_test_app.doctype.espresso_test_order.espresso_test_order import (
     EspressoTestOrder,
 )
+from espresso_test_app.espresso_test_app.doctype.espresso_test_order_item.espresso_test_order_item import (
+    EspressoTestOrderItem,
+)
+from espresso_test_app.espresso_test_app.doctype.espresso_test_ticket.espresso_test_ticket import (
+    EspressoTestTicket,
+)
+from espresso_test_app.espresso_test_app.doctype.espresso_test_virtual_note.espresso_test_virtual_note import (
+    EspressoTestVirtualNote,
+)
 import frappe_espresso as espresso
 from frappe_espresso import documents
 
@@ -31,6 +41,29 @@ def make_note(title: str | None = None, status: str = "Open") -> EspressoTestNot
     note.status = status
     note.insert()
     return note
+
+
+def make_order(*items: str, customer: str = "Acme") -> EspressoTestOrder:
+    order = espresso.new_doc(EspressoTestOrder)
+    order.customer = customer
+    for item in items:
+        order.append("items", {"item": item, "qty": 1})
+    order.insert()
+    return order
+
+
+def record_queries(load: Callable[[], Any]) -> list[str]:
+    """Run `load` and return the SQL queries it sent to the database."""
+    queries: list[str] = []
+    real_sql = frappe.db.__class__.sql
+
+    def recording_sql(db: Any, query: Any, *args: Any, **kwargs: Any) -> Any:
+        queries.append(str(query))
+        return real_sql(db, query, *args, **kwargs)
+
+    with patch.object(frappe.db.__class__, "sql", recording_sql):
+        load()
+    return queries
 
 
 class NoDoctypeAttribute(Document):  # type: ignore[misc] # Class cannot subclass "Document" (has type "Any")
@@ -331,20 +364,141 @@ class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         finally:
             frappe.set_user("Administrator")
 
-    def test_get_list_of_docs_calls_get_doc_for_each_row(self) -> None:
-        # Known issue: after listing the names, each document is loaded with its own get_doc
-        # call, so the database is queried again for every row.
-        make_note()
-        make_note()
-        loads: list[Any] = []
-        real_get_doc = documents.get_doc
 
-        def counting_get_doc(*args: Any, **kwargs: Any) -> Any:
-            loads.append(args)
-            return real_get_doc(*args, **kwargs)
+class TestGetListOfDocsLoading(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    """get_list_of_docs loads documents in batches, and must build each one as frappe.get_doc does."""
 
-        with patch.object(documents, "get_doc", side_effect=counting_get_doc):
-            results = espresso.get_list_of_docs(EspressoTestNote, limit_page_length=2)
+    def test_documents_match_frappe_get_doc(self) -> None:
+        # The names sort opposite to the order asked for: orders by customer, items by position.
+        # Rows that came back in database order would then be in the wrong order.
+        prefix = frappe.generate_hash(length=8)
+        orders = []
+        for number, customer, items in (
+            (3, "A", []),
+            (2, "B", ["Beans", "Filters", "Mugs"]),
+            (1, "C", ["Mug"]),
+        ):
+            order = espresso.new_doc(EspressoTestOrder)
+            order.customer = customer
+            for position, item in enumerate(items):
+                order.append("items", {"name": f"{prefix}-{number}-{9 - position}", "item": item, "qty": 1})
+            order.insert(set_name=f"{prefix}-{number}", set_child_names=False)
+            orders.append(order)
 
-        self.assertEqual(len(results), 2)
-        self.assertEqual(len(loads), 2)
+        results = espresso.get_list_of_docs(
+            EspressoTestOrder, filters={"name": ["in", [o.name for o in orders]]}, order_by="customer asc"
+        )
+
+        self.assertEqual([row.item for row in results[1].items], ["Beans", "Filters", "Mugs"])
+        self.assertEqual([doc.customer for doc in results], ["A", "B", "C"])
+        for doc in results:
+            self.assertIsInstance(doc, EspressoTestOrder)
+            self.assertFalse(doc.is_new())
+            for row in doc.items:
+                self.assertIsInstance(row, EspressoTestOrderItem)
+            self.assertEqual(doc.as_dict(), frappe.get_doc(EspressoTestOrder._doctype, doc.name).as_dict())
+
+    def test_query_count_does_not_grow_with_the_number_of_documents(self) -> None:
+        for _ in range(5):
+            make_order("Beans")
+
+        def load(count: int) -> Callable[[], Any]:
+            return lambda: espresso.get_list_of_docs(EspressoTestOrder, limit_page_length=count)
+
+        load(5)()  # Fill Frappe's caches, so neither count below includes their queries.
+        self.assertEqual(len(record_queries(load(2))), len(record_queries(load(5))))
+
+    def test_loads_batch_size_documents_per_query(self) -> None:
+        orders = [make_order(f"Item {i}", customer=f"Customer {i}") for i in range(5)]
+        results: list[EspressoTestOrder] = []
+
+        with patch.object(documents, "BATCH_SIZE", 2):
+            queries = record_queries(
+                lambda: results.extend(
+                    espresso.get_list_of_docs(
+                        EspressoTestOrder,
+                        filters={"name": ["in", [o.name for o in orders]]},
+                        order_by="customer asc",
+                    )
+                )
+            )
+
+        parent_queries = [q for q in queries if q.startswith("SELECT * FROM `tabEspresso Test Order` WHERE")]
+        self.assertEqual([q.count("%(param") for q in parent_queries], [2, 2, 1])
+        self.assertEqual(
+            [(doc.name, [row.item for row in doc.items]) for doc in results],
+            [(o.name, [f"Item {i}"]) for i, o in enumerate(orders)],
+        )
+
+    def test_autoincrement_names_get_their_child_rows(self) -> None:
+        ticket = espresso.new_doc(EspressoTestTicket)
+        ticket.append("items", {"item": "Beans", "qty": 1})
+        ticket.insert()
+
+        results = espresso.get_list_of_docs(EspressoTestTicket, filters={"name": ticket.name})
+
+        self.assertEqual([row.item for row in results[0].items], ["Beans"])
+        self.assertEqual(
+            results[0].as_dict(), frappe.get_doc(EspressoTestTicket._doctype, ticket.name).as_dict()
+        )
+
+    def test_virtual_child_tables_are_left_empty_and_not_queried(self) -> None:
+        ticket = espresso.new_doc(EspressoTestTicket)
+        ticket.insert()
+        results: list[EspressoTestTicket] = []
+
+        queries = record_queries(
+            lambda: results.extend(
+                espresso.get_list_of_docs(EspressoTestTicket, filters={"name": ticket.name})
+            )
+        )
+
+        self.assertEqual(results[0].virtual_items, [])
+        self.assertEqual([q for q in queries if "tabEspresso Test Virtual Item" in q], [])
+
+    def test_child_rows_go_to_their_own_parent_doctype_and_table_field(self) -> None:
+        ticket = espresso.new_doc(EspressoTestTicket)
+        ticket.append("items", {"item": "Beans", "qty": 1})
+        ticket.append("extra_items", {"item": "Mug", "qty": 1})
+        ticket.insert()
+        # An Order with the same name as the ticket, whose rows are in the same child table.
+        order = espresso.new_doc(EspressoTestOrder)
+        order.customer = "Acme"
+        order.append("items", {"item": "Grinder", "qty": 1})
+        order.insert(set_name=str(ticket.name))
+
+        tickets = espresso.get_list_of_docs(EspressoTestTicket, filters={"name": ticket.name})
+        orders = espresso.get_list_of_docs(EspressoTestOrder, filters={"name": order.name})
+
+        self.assertEqual([row.item for row in tickets[0].items], ["Beans"])
+        self.assertEqual([row.item for row in tickets[0].extra_items], ["Mug"])
+        self.assertEqual([row.item for row in orders[0].items], ["Grinder"])
+
+    def test_a_name_listed_twice_gives_two_documents(self) -> None:
+        # Listing a child table column gives one row per child row, so the name repeats.
+        order = make_order("Beans", "Filters")
+
+        results = espresso.get_list_of_docs(
+            EspressoTestOrder,
+            filters={"name": order.name},
+            fields=["name", "`tabEspresso Test Order Item`.item"],
+        )
+
+        self.assertEqual([doc.name for doc in results], [order.name, order.name])
+        self.assertIsNot(results[0], results[1])
+
+    def test_a_listed_document_that_no_longer_exists_raises_does_not_exist(self) -> None:
+        # For example, a document deleted between listing the names and loading the rows.
+        with patch.object(frappe, "get_list", return_value=[frappe._dict(name="NONEXISTENT-ORDER")]):
+            with self.assertRaises(frappe.DoesNotExistError):
+                espresso.get_list_of_docs(EspressoTestOrder)
+
+    def test_virtual_doctype_documents_are_loaded_by_their_controller(self) -> None:
+        results = espresso.get_list_of_docs(EspressoTestVirtualNote)
+
+        for doc in results:
+            self.assertIsInstance(doc, EspressoTestVirtualNote)
+        self.assertEqual(
+            [(doc.name, doc.title) for doc in results],
+            [("virtual-1", "Title of virtual-1"), ("virtual-2", "Title of virtual-2")],
+        )
