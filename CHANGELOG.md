@@ -5,7 +5,7 @@
 ### Fixed
 
 - `get_doc_or_none` restores `frappe.flags.mute_messages` to the caller's setting afterwards, instead of always turning it off.
-- `sendmail`'s extra keyword arguments are typed `Any`, so type checkers accept them. They were typed `dict[str, Any]`, which rejected any value that wasn't a dict.
+- `sendmail`'s extra keyword arguments are typed by name, with the `SendmailOptions` TypedDict listing the `frappe.sendmail` parameters it passes through. They were typed `dict[str, Any]`, which rejected any value that wasn't a dict. Type checkers now accept those arguments, and reject unknown names, wrong types, and arguments `sendmail` sets itself, such as `reference_doctype`.
 - The type exporter checks that the Enum file parses before writing anything. A Select option such as `1st` used to produce a `_types.py` that wasn't valid Python; the export now fails and leaves the controller and Enum file as they were, as it already did for a controller that wouldn't parse.
 
 ## 0.1.0
