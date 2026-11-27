@@ -163,6 +163,11 @@ def get_list_of_docs(
     come from frappe.get_list, with its filters and permission checks. The documents are then
     loaded together: one query for every `BATCH_SIZE` documents, plus one per child table.
 
+    To read page by page with `limit_start`, sort on something unique, such as
+    `order_by="creation asc, name asc"`. Pages are separate frappe.get_list queries, so a sort
+    with ties, or documents saved, added or deleted between pages, can repeat or skip
+    documents. The default sort, usually `modified desc`, moves a document whenever it's saved.
+
     Args:
         doctype_class: The doctype class of the document
         filters: Filters to apply when searching for documents
