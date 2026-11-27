@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `get_list_of_docs` loads the listed documents together, instead of with one `frappe.get_doc` call each. For every 1,000 documents (`BATCH_SIZE`) it runs one query for the documents and one per child table, so the number of queries no longer grows with each document. The documents are built as `frappe.get_doc` builds them, in the listed order. Virtual DocTypes are still loaded one at a time by their controller.
+
 ## 0.1.1
 
 ### Fixed
