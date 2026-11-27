@@ -1,7 +1,5 @@
 """Tests for frappe_espresso.documents.
 
-`TestCurrentBehavior` pins known issues, so a fix has to change its test on purpose.
-
 The `assertIsInstance(result, EspressoTestNote)` checks confirm that the runtime object matches
 the type espresso declares. Espresso returns what `frappe.get_doc` returns and only casts it, so
 the two can differ, for example under an `override_doctype_class` hook. The declared types
@@ -267,6 +265,69 @@ class TestDocumentHelpers(FrappeTestCase):  # type: ignore[misc] # Class cannot 
             with self.assertRaises(AttributeError):
                 call()
 
+    def test_single_document_helpers_skip_permissions_by_default(self) -> None:
+        # As frappe.get_doc, frappe.get_cached_doc and frappe.get_last_doc do.
+        note = make_note()
+        frappe.set_user("Guest")
+        try:
+            self.assertEqual(espresso.get_doc(EspressoTestNote, note.name).name, note.name)
+            self.assertEqual(espresso.get_cached_doc(EspressoTestNote, note.name).name, note.name)
+            result = espresso.get_doc_or_none(EspressoTestNote, note.name)
+            assert result is not None
+            self.assertEqual(result.name, note.name)
+            self.assertEqual(espresso.get_last_doc(EspressoTestNote, {"name": note.name}).name, note.name)
+        finally:
+            frappe.set_user("Administrator")
+
+    def test_list_helpers_check_permissions_by_default(self) -> None:
+        # They list through frappe.get_list, which applies the user's permissions.
+        note = make_note()
+        frappe.set_user("Guest")
+        try:
+            with self.assertRaises(frappe.PermissionError):
+                espresso.get_list_of_docs(EspressoTestNote, filters={"name": note.name})
+            with self.assertRaises(frappe.PermissionError):
+                espresso.get_single_doc(EspressoTestNote, filters={"name": note.name})
+            self.assertEqual(
+                [
+                    doc.name
+                    for doc in espresso.get_list_of_docs(
+                        EspressoTestNote, filters={"name": note.name}, ignore_permissions=True
+                    )
+                ],
+                [note.name],
+            )
+            single = espresso.get_single_doc(
+                EspressoTestNote, filters={"name": note.name}, ignore_permissions=True
+            )
+            assert single is not None
+            self.assertEqual(single.name, note.name)
+        finally:
+            frappe.set_user("Administrator")
+
+    def test_get_cached_doc_checks_permission_on_a_cache_hit(self) -> None:
+        note = make_note("Before")
+        espresso.get_cached_doc(EspressoTestNote, note.name)
+        # A raw update bypasses the document cache, so "Before" below shows the cached copy was used.
+        frappe.db.sql("update `tabEspresso Test Note` set title = 'After' where name = %s", note.name)
+        frappe.set_user("Guest")
+        try:
+            self.assertEqual(espresso.get_cached_doc(EspressoTestNote, note.name).title, "Before")
+            with self.assertRaises(frappe.PermissionError):
+                espresso.get_cached_doc(EspressoTestNote, note.name, ignore_permissions=False)
+        finally:
+            frappe.set_user("Administrator")
+
+    def test_get_doc_or_none_raises_a_permission_error(self) -> None:
+        # Only a missing document becomes None; a document the user may not read still raises.
+        note = make_note()
+        frappe.set_user("Guest")
+        try:
+            with self.assertRaises(frappe.PermissionError):
+                espresso.get_doc_or_none(EspressoTestNote, note.name, ignore_permissions=False)
+        finally:
+            frappe.set_user("Administrator")
+
     def test_ignore_permissions_must_be_a_bool(self) -> None:
         note = make_note()
 
@@ -346,20 +407,6 @@ class TestDocumentHelpers(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         self.assertEqual(
             espresso.get_cached_doc(EspressoTestNote, note.name, ignore_permissions=False).name, note.name
         )
-
-
-class TestCurrentBehavior(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
-    """Known issues, pinned so that a fix has to change these tests on purpose."""
-
-    def test_permissions_are_skipped_by_default(self) -> None:
-        # Known issue: permissions are only checked when the caller passes ignore_permissions=False.
-        note = make_note()
-        frappe.set_user("Guest")
-        try:
-            self.assertEqual(espresso.get_doc(EspressoTestNote, note.name).name, note.name)
-            self.assertEqual(espresso.get_cached_doc(EspressoTestNote, note.name).name, note.name)
-        finally:
-            frappe.set_user("Administrator")
 
 
 class TestGetListOfDocsLoading(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")

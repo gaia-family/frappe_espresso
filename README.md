@@ -34,7 +34,17 @@ only = espresso.get_single_doc(Note, filters={"title": "Hello"})
 
 The controller class needs a `_doctype` attribute naming its DocType, such as `_doctype: str = "Note"`. The type exporter below writes it for you.
 
-**Permissions:** `get_doc` and `get_cached_doc` skip permission checks unless you pass `ignore_permissions=False`.
+**Permissions** work as in Frappe, where server code is trusted and lists apply the user's permissions:
+
+| Helper | Checks the user's read permission? |
+|---|---|
+| `get_doc`, `get_doc_or_none`, `get_cached_doc` | No, unless you pass `ignore_permissions=False` |
+| `get_last_doc` | No |
+| `get_list_of_docs`, `get_single_doc` | Yes, through `frappe.get_list`. Pass `ignore_permissions=True` to skip. |
+
+With `ignore_permissions=False`, the document is loaded first and then checked, so a missing document raises `frappe.DoesNotExistError` and one the user may not read raises `frappe.PermissionError`. `get_doc_or_none` returns `None` only for a missing document. `get_cached_doc` checks on every call, including when the document comes from the cache. Saving still checks create and write permission, as in Frappe.
+
+In code that loads a document for a user, such as a whitelisted method, pass `ignore_permissions=False`.
 
 `sendmail` sends an email through `frappe.sendmail` and records it as a Communication on `reference_document`, with a tracking pixel and optional timeline links:
 
