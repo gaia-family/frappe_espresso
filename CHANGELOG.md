@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 ### Changed
 
@@ -9,6 +9,12 @@
 ### Fixed
 
 - `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
+
+### Known issues
+
+This remains from 0.1.0, and a test still pins it.
+
+- `get_doc` and `get_cached_doc` skip permission checks unless the caller passes `ignore_permissions=False`.
 
 ## 0.1.1
 

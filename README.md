@@ -9,7 +9,7 @@ Tested with Frappe 15 (v15.118.0) on Python 3.11.
 Install it into your bench's virtualenv, or list it in your app's dependencies:
 
 ```bash
-./env/bin/pip install "frappe-espresso @ git+https://github.com/gaia-family/frappe-espresso@v0.1.1"
+./env/bin/pip install "frappe-espresso @ git+https://github.com/gaia-family/frappe-espresso@v0.2.0"
 ```
 
 ## Usage
