@@ -215,11 +215,11 @@ def _load_docs(doctype: str, names: list[Any]) -> list[Document]:
     # frappe.get_doc does.
     table_fields = [df for df in meta.get_table_fields() if not frappe.get_meta(df.options).is_virtual]
     # Autoincrement names are integers, but a child row's `parent` column is text, so the names
-    # are compared and matched as text.
-    keys = list(dict.fromkeys(str(name) for name in names))
+    # are compared and matched as text. Each name is loaded once, however often it's listed.
+    names_as_text = list(dict.fromkeys(str(name) for name in names))
     rows: dict[str, dict[str, Any]] = {}
-    for start in range(0, len(keys), BATCH_SIZE):
-        batch = keys[start : start + BATCH_SIZE]
+    for start in range(0, len(names_as_text), BATCH_SIZE):
+        batch = names_as_text[start : start + BATCH_SIZE]
         for row in frappe.db.get_values(doctype, {"name": ("in", batch)}, "*", as_dict=True, order_by=None):
             row["doctype"] = doctype
             rows[str(row["name"])] = row
