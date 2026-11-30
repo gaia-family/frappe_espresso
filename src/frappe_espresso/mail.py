@@ -21,8 +21,10 @@ class SendmailOptions(TypedDict, total=False):
     """Optional arguments `sendmail` passes through to `frappe.sendmail` unchanged.
 
     These are `frappe.sendmail`'s parameters that `sendmail` doesn't set itself, typed as
-    Frappe 15 uses them. Leaving out `content`, `doctype` and `name` is deliberate: they're
-    older names for `message`, `reference_doctype` and `reference_name`, which `sendmail` sets.
+    Frappe 15 and 16 use them. Some exist only from a later release, and passing one to an
+    earlier release fails at runtime; the README lists them. Leaving out `content`, `doctype`
+    and `name` is deliberate: they're older names for `message`, `reference_doctype` and
+    `reference_name`, which `sendmail` sets.
     """
 
     as_markdown: bool
@@ -48,6 +50,14 @@ class SendmailOptions(TypedDict, total=False):
     x_priority: Literal[1, 3, 5]
     email_headers: dict[str, str] | None
     redact_message_after_send: bool
+    # The value of the Auto-Submitted header (RFC 3834), such as "auto-replied".
+    auto_submitted: str | None
+    # Frappe 16 only. Whether the template is a complete HTML document, and whether to add the
+    # CSS from the `email_css` hook.
+    raw_html: bool
+    add_css: bool
+    # Frappe 16 only. The Jinja template the email is wrapped in.
+    wrapper: str | None
 
 
 def set_tracking_base_url(provider: Callable[[], str] | None) -> None:

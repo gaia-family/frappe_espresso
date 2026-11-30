@@ -61,10 +61,16 @@ espresso.sendmail(
 
 The tracking pixel points at Frappe's site URL. To use another base URL, call `espresso.set_tracking_base_url(lambda: "https://example.com")` once at startup.
 
-Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frappe.sendmail` unchanged. `SendmailOptions` lists them with their types, following Frappe v15.118.0, so type checkers can catch misspelled names and wrong types. Type checkers can't tell which Frappe version you have, so the list doesn't change with it:
+Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frappe.sendmail` unchanged. `SendmailOptions` lists them with their types, so type checkers can catch misspelled names and wrong types. It follows the latest tested releases, Frappe v15.128.0 and v16.61.0. Type checkers can't tell which Frappe version you have, so some listed options don't exist in earlier releases, and passing one there fails at runtime:
 
-- On earlier Frappe 15 releases, three listed options don't exist yet, and passing them fails at runtime: `x_priority` (added in v15.64.0), `email_headers` (v15.72.0) and `redact_message_after_send` (v15.116.0).
-- Options added in Frappe 16 and later, such as `raw_html`, `add_css` and `wrapper`, aren't listed yet. They work at runtime, but type checkers reject them.
+| Option | First Frappe 15 release | First Frappe 16 release |
+|---|---|---|
+| `x_priority` | v15.64.0 | v16.0.0 |
+| `email_headers` | v15.72.0 | v16.0.0 |
+| `redact_message_after_send` | v15.116.0 | v16.28.0 |
+| `auto_submitted` | v15.128.0 | v16.61.0 |
+| `raw_html`, `add_css` | none | v16.0.0 |
+| `wrapper` | none | v16.50.0 |
 
 See [CHANGELOG.md](CHANGELOG.md) for known issues.
 

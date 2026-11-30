@@ -50,12 +50,17 @@ def check_sendmail_options() -> None:
         header=["Welcome", "green"],
         expose_recipients="footer",
         x_priority=5,
+        auto_submitted="auto-replied",
+        raw_html=True,
+        add_css=False,
+        wrapper="templates/emails/standard.html",
     )
 
     # Rejected. Each ignore must be needed: if mypy ever accepted one of these calls, the
     # ignore would go unused and warn_unused_ignores would fail CI.
     espresso.sendmail(recipients="user@example.com", sender=SENDER, reply_too="x@example.com")  # type: ignore[call-arg]
     espresso.sendmail(recipients="user@example.com", sender=SENDER, x_priority=2)  # type: ignore[arg-type]
+    espresso.sendmail(recipients="user@example.com", sender=SENDER, raw_html="yes")  # type: ignore[arg-type]
     # Set by sendmail itself; passing it too would fail in frappe.sendmail at runtime.
     espresso.sendmail(recipients="user@example.com", sender=SENDER, reference_doctype="Note")  # type: ignore[call-arg]
     # An older name for reference_doctype, which sendmail sets.

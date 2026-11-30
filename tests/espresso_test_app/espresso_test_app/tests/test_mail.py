@@ -1,5 +1,7 @@
 """Tests for frappe_espresso.mail."""
 
+import inspect
+import re
 from typing import Final
 from unittest.mock import Mock, patch
 
@@ -13,6 +15,7 @@ from espresso_test_app.espresso_test_app.doctype.espresso_test_note.espresso_tes
     EspressoTestNote,
 )
 import frappe_espresso as espresso
+from frappe_espresso.mail import SendmailOptions
 
 TEST_SENDER: Final = "Example <noreply@example.com>"
 TEST_USER: Final = "espresso-sender@example.com"
@@ -373,3 +376,68 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
                 message="Test Message",
                 reference_document=self.note,
             )
+
+
+# The first release of each Frappe major version whose `frappe.sendmail` takes the option.
+# Options not listed here exist in every Frappe 15 and 16 release; a major version missing
+# from an entry never has the option. The README lists the same releases.
+OPTION_FIRST_RELEASES: Final[dict[str, dict[int, tuple[int, int, int]]]] = {
+    "x_priority": {15: (15, 64, 0), 16: (16, 0, 0)},
+    "email_headers": {15: (15, 72, 0), 16: (16, 0, 0)},
+    "redact_message_after_send": {15: (15, 116, 0), 16: (16, 28, 0)},
+    "auto_submitted": {15: (15, 128, 0), 16: (16, 61, 0)},
+    "raw_html": {16: (16, 0, 0)},
+    "add_css": {16: (16, 0, 0)},
+    "wrapper": {16: (16, 50, 0)},
+}
+
+# frappe.sendmail parameters that SendmailOptions leaves out on purpose: `sendmail` sets these,
+# and `content`, `doctype` and `name` are older names for `message`, `reference_doctype` and
+# `reference_name`.
+SET_BY_SENDMAIL: Final = {
+    "reference_doctype",
+    "reference_name",
+    "communication",
+    "content",
+    "doctype",
+    "name",
+}
+
+
+def frappe_release() -> tuple[int, int, int] | None:
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", frappe.__version__)
+    return (int(match[1]), int(match[2]), int(match[3])) if match else None
+
+
+class TestSendmailOptions(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    """Checks SendmailOptions against the `frappe.sendmail` of the Frappe release under test."""
+
+    release: tuple[int, int, int]
+    frappe_parameters: set[str]
+
+    def setUp(self) -> None:
+        super().setUp()
+        release = frappe_release()
+        if release is None or release[0] not in (15, 16):
+            self.skipTest(f"Option releases are only recorded for Frappe 15 and 16, not {frappe.__version__}")
+            return
+        self.release = release
+        self.frappe_parameters = set(inspect.signature(frappe.sendmail).parameters)
+
+    def test_each_option_exists_from_its_first_release(self) -> None:
+        for option in SendmailOptions.__optional_keys__:
+            first = OPTION_FIRST_RELEASES.get(option)
+            if first is None:
+                expected = True
+            else:
+                major_first = first.get(self.release[0])
+                expected = major_first is not None and self.release >= major_first
+            with self.subTest(option=option):
+                self.assertEqual(option in self.frappe_parameters, expected)
+
+    def test_every_frappe_sendmail_parameter_is_listed_or_set_by_sendmail(self) -> None:
+        own_parameters = set(inspect.signature(espresso.sendmail).parameters) - {"kwargs"}
+        unaccounted = (
+            self.frappe_parameters - own_parameters - SendmailOptions.__optional_keys__ - SET_BY_SENDMAIL
+        )
+        self.assertEqual(unaccounted, set())
