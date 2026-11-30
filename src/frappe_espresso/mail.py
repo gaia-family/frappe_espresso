@@ -23,10 +23,13 @@ class SendmailOptions(TypedDict, total=False):
     """Optional arguments `sendmail` passes through to `frappe.sendmail` unchanged.
 
     These are `frappe.sendmail`'s parameters that `sendmail` doesn't set itself, typed as
-    Frappe 15 and 16 use them. Some exist only from a later release (`OPTION_FIRST_RELEASES`):
-    `sendmail` raises TypeError, before writing anything, if the installed Frappe lacks one. Leaving out `content`, `doctype`
-    and `name` is deliberate: they're older names for `message`, `reference_doctype` and
-    `reference_name`, which `sendmail` sets.
+    Frappe 15 and 16 use them. Options without a release note exist in every Frappe 15 and 16
+    release; the rest are noted with the first release that has them, as in
+    `OPTION_FIRST_RELEASES`. `sendmail` raises TypeError, before writing anything, if the
+    installed Frappe lacks one.
+
+    Leaving out `content`, `doctype` and `name` is deliberate: they're older names for
+    `message`, `reference_doctype` and `reference_name`, which `sendmail` sets.
     """
 
     as_markdown: bool
@@ -49,16 +52,20 @@ class SendmailOptions(TypedDict, total=False):
     print_letterhead: bool
     with_container: bool
     email_read_tracker_url: str | None
+    # From v15.64.0 and v16.0.0.
     x_priority: Literal[1, 3, 5]
+    # From v15.72.0 and v16.0.0.
     email_headers: dict[str, str] | None
+    # From v15.116.0 and v16.28.0; not in v16.0.0 to v16.27.x.
     redact_message_after_send: bool
-    # The value of the Auto-Submitted header (RFC 3834), such as "auto-replied".
+    # From v15.128.0 and v16.61.0. The value of the Auto-Submitted header (RFC 3834), such as
+    # "auto-replied".
     auto_submitted: str | None
-    # Frappe 16 only. Whether the template is a complete HTML document, and whether to add the
-    # CSS from the `email_css` hook.
+    # From v16.0.0; not in Frappe 15. Whether the template is a complete HTML document.
     raw_html: bool
+    # From v16.0.0; not in Frappe 15. Whether to add the CSS from the `email_css` hook.
     add_css: bool
-    # Frappe 16 only. The Jinja template the email is wrapped in.
+    # From v16.50.0; not in Frappe 15. The Jinja template the email is wrapped in.
     wrapper: str | None
 
 
