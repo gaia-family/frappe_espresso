@@ -4,7 +4,7 @@
 
 ### Added
 
-- Tested with Frappe 16 (v16.61.0) on Python 3.14, as well as Frappe 15. CI runs the tests on both.
+- Tested on Frappe 16 as well as Frappe 15. CI runs the tests on the first and latest release of each: v15.0.0, v15.128.0, v16.0.0 and v16.61.0.
 
 ### Changed
 

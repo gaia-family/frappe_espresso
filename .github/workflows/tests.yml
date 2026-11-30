@@ -16,13 +16,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Frappe framework versions the package is tested against, passed to
+        # The first and latest release of each supported Frappe version, passed to
         # `bench init --version`, each with the Python and MariaDB it supports.
         # Frappe 16 requires Python 3.14 and is tested upstream on MariaDB 11.8.
+        # Move the latest releases forward as Frappe ships new ones.
         include:
-          - frappe: "v15.118.0"
+          - frappe: "v15.0.0"
             python: "3.11.6"
             mariadb: "10.6"
+          - frappe: "v15.128.0"
+            python: "3.11.6"
+            mariadb: "10.6"
+          - frappe: "v16.0.0"
+            python: "3.14"
+            mariadb: "11.8"
           - frappe: "v16.61.0"
             python: "3.14"
             mariadb: "11.8"
