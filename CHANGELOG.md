@@ -2,11 +2,9 @@
 
 ## Unreleased
 
-### Documentation
+### Added
 
-- The README explains which helpers check permissions. Skipping the check by default in `get_doc`, `get_doc_or_none`, `get_cached_doc` and `get_last_doc` is intended: it matches `frappe.get_doc`, `frappe.get_cached_doc` and `frappe.get_last_doc`. Earlier releases listed it as a known issue.
-
-## Unreleased
+- Tested on Frappe 16 as well as Frappe 15. CI runs the tests on the first and latest release of each: v15.0.0, v15.128.0, v16.0.0 and v16.61.0.
 
 ### Changed
 
@@ -15,6 +13,10 @@
 ### Fixed
 
 - `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
+
+### Documentation
+
+- The README explains which helpers check permissions. Skipping the check by default in `get_doc`, `get_doc_or_none`, `get_cached_doc` and `get_last_doc` is intended: it matches `frappe.get_doc`, `frappe.get_cached_doc` and `frappe.get_last_doc`. Earlier releases listed it as a known issue.
 
 ## 0.1.1
 
