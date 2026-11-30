@@ -405,7 +405,8 @@ SET_BY_SENDMAIL: Final = {
 
 
 def frappe_release() -> tuple[int, int, int] | None:
-    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", frappe.__version__)
+    # A suffix is ignored: the v16.0.0 release reports itself as "16.0.0-dev".
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", frappe.__version__)
     return (int(match[1]), int(match[2]), int(match[3])) if match else None
 
 
