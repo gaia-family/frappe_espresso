@@ -72,6 +72,8 @@ Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frap
 | `raw_html`, `add_css` | none | v16.0.0 |
 | `wrapper` | none | v16.50.0 |
 
+`sendmail` also refuses `content`, `doctype` and `name`. `frappe.sendmail` takes them as older names for `message`, `reference_doctype` and `reference_name` and would use them over the values `sendmail` sets; pass `message` or `reference_document` instead.
+
 See [CHANGELOG.md](CHANGELOG.md) for known issues.
 
 ## Development

@@ -480,3 +480,22 @@ class TestSendmailOptions(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         self.send(raw_html=True, raw_htm=True)
 
         self.assertIs(mock_sendmail.call_args.kwargs["raw_html"], True)
+
+    def test_an_alias_that_would_override_a_set_value_raises_before_the_communication(self) -> None:
+        cases = {
+            "content": "it would override the message. Use message.",
+            "doctype": "it would override the reference document. Use reference_document.",
+            "name": "it would override the reference document. Use reference_document.",
+        }
+        for alias, reason in cases.items():
+            # Also with a mocked frappe.sendmail, which takes any keyword argument.
+            for mocked in (False, True):
+                with (
+                    self.subTest(alias=alias, mocked=mocked),
+                    patch.object(mail, "make_communication") as make,
+                    patch("frappe.sendmail", **({} if mocked else {"new": frappe.sendmail})),
+                ):
+                    with self.assertRaises(TypeError) as raised:
+                        self.send(**{alias: "Note"})
+                    self.assertEqual(str(raised.exception), f"sendmail doesn't take {alias!r}: {reason}")
+                    make.assert_not_called()

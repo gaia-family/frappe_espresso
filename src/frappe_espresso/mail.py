@@ -29,7 +29,8 @@ class SendmailOptions(TypedDict, total=False):
     installed Frappe lacks one.
 
     Leaving out `content`, `doctype` and `name` is deliberate: they're older names for
-    `message`, `reference_doctype` and `reference_name`, which `sendmail` sets.
+    `message`, `reference_doctype` and `reference_name`, which `sendmail` sets, and Frappe
+    would use them over those values. `sendmail` raises TypeError if one is passed.
     """
 
     as_markdown: bool
@@ -83,12 +84,29 @@ OPTION_FIRST_RELEASES: Final[dict[str, dict[int, tuple[int, int, int]]]] = {
 }
 
 
-def _check_options(options: Mapping[str, Any]) -> None:
-    """Raise TypeError for an option the installed `frappe.sendmail` doesn't take.
+# frappe.sendmail parameters that would replace a value `sendmail` sets, and the `sendmail`
+# argument to use instead. Frappe uses `content` over `message`, and `doctype` and `name` over
+# `reference_doctype` and `reference_name`.
+OVERRIDING_ALIASES: Final = {
+    "content": ("the message", "message"),
+    "doctype": ("the reference document", "reference_document"),
+    "name": ("the reference document", "reference_document"),
+}
 
-    Type checkers accept every option in `SendmailOptions`, whatever Frappe is installed, so
-    this catches one the installed release lacks before `sendmail` writes anything.
+
+def _check_options(options: Mapping[str, Any]) -> None:
+    """Raise TypeError, before `sendmail` writes anything, for an option it can't pass on.
+
+    That is an alias that would override a value `sendmail` sets, or an option the installed
+    `frappe.sendmail` doesn't take: type checkers accept every option in `SendmailOptions`,
+    whatever Frappe is installed.
     """
+    for option in options:
+        if option in OVERRIDING_ALIASES:
+            overridden, instead = OVERRIDING_ALIASES[option]
+            raise TypeError(
+                f"sendmail doesn't take {option!r}: it would override {overridden}. Use {instead}."
+            )
     parameters = inspect.signature(frappe.sendmail).parameters.values()
     # A frappe.sendmail that takes **kwargs, such as a test mock, accepts any name.
     if any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters):
