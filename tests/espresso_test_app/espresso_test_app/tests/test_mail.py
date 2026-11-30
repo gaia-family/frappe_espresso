@@ -1,6 +1,8 @@
 """Tests for frappe_espresso.mail."""
 
-from typing import Final
+import inspect
+import re
+from typing import Any, Final
 from unittest.mock import Mock, patch
 
 import frappe
@@ -13,6 +15,8 @@ from espresso_test_app.espresso_test_app.doctype.espresso_test_note.espresso_tes
     EspressoTestNote,
 )
 import frappe_espresso as espresso
+from frappe_espresso import mail
+from frappe_espresso.mail import OPTION_FIRST_RELEASES, SendmailOptions
 
 TEST_SENDER: Final = "Example <noreply@example.com>"
 TEST_USER: Final = "espresso-sender@example.com"
@@ -373,3 +377,125 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
                 message="Test Message",
                 reference_document=self.note,
             )
+
+
+# frappe.sendmail parameters that SendmailOptions leaves out on purpose: `sendmail` sets these,
+# and `content`, `doctype` and `name` are older names for `message`, `reference_doctype` and
+# `reference_name`.
+SET_BY_SENDMAIL: Final = {
+    "reference_doctype",
+    "reference_name",
+    "communication",
+    "content",
+    "doctype",
+    "name",
+}
+
+
+def frappe_release() -> tuple[int, int, int] | None:
+    # A suffix is ignored: the v16.0.0 release reports itself as "16.0.0-dev".
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", frappe.__version__)
+    return (int(match[1]), int(match[2]), int(match[3])) if match else None
+
+
+class TestSendmailOptions(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    """Checks SendmailOptions against the `frappe.sendmail` of the Frappe release under test."""
+
+    release: tuple[int, int, int]
+    frappe_parameters: set[str]
+
+    def setUp(self) -> None:
+        super().setUp()
+        release = frappe_release()
+        if release is None or release[0] not in (15, 16):
+            self.skipTest(f"Option releases are only recorded for Frappe 15 and 16, not {frappe.__version__}")
+            return
+        self.release = release
+        self.frappe_parameters = set(inspect.signature(frappe.sendmail).parameters)
+
+    def test_each_option_exists_from_its_first_release(self) -> None:
+        for option in SendmailOptions.__optional_keys__:
+            first = OPTION_FIRST_RELEASES.get(option)
+            if first is None:
+                expected = True
+            else:
+                major_first = first.get(self.release[0])
+                expected = major_first is not None and self.release >= major_first
+            with self.subTest(option=option):
+                self.assertEqual(option in self.frappe_parameters, expected)
+
+    def test_every_frappe_sendmail_parameter_is_listed_or_set_by_sendmail(self) -> None:
+        own_parameters = set(inspect.signature(espresso.sendmail).parameters) - {"kwargs"}
+        unaccounted = (
+            self.frappe_parameters - own_parameters - SendmailOptions.__optional_keys__ - SET_BY_SENDMAIL
+        )
+        self.assertEqual(unaccounted, set())
+
+    def missing_options(self) -> list[str]:
+        return sorted(SendmailOptions.__optional_keys__ - self.frappe_parameters)
+
+    def send(self, **options: Any) -> None:
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            reference_document=make_note(),
+            **options,
+        )
+
+    def test_an_option_the_installed_frappe_lacks_raises_before_the_communication(self) -> None:
+        # Every option exists in the latest tested releases, so there this test has no cases.
+        for option in self.missing_options():
+            firsts = OPTION_FIRST_RELEASES[option]
+            first = firsts.get(self.release[0]) or min(r for m, r in firsts.items() if m > self.release[0])
+            with self.subTest(option=option), patch.object(mail, "make_communication") as make:
+                with self.assertRaises(TypeError) as raised:
+                    self.send(**{option: True})
+                make.assert_not_called()
+                self.assertEqual(
+                    str(raised.exception),
+                    f"sendmail option {option!r} needs Frappe v{'.'.join(map(str, first))} or later;"
+                    f" this site runs Frappe {frappe.__version__}",
+                )
+
+    def test_an_unknown_option_raises_before_the_communication(self) -> None:
+        with patch.object(mail, "make_communication") as make:
+            with self.assertRaisesRegex(TypeError, r"^'raw_htm' is not a frappe.sendmail option$"):
+                self.send(raw_htm=True)
+            make.assert_not_called()
+
+    @patch("frappe.sendmail")
+    def test_options_the_installed_frappe_has_are_passed_through(self, mock_sendmail: Mock) -> None:
+        available = SendmailOptions.__optional_keys__ & self.frappe_parameters
+        # A Mock takes any keyword argument, so check against the real signature directly.
+        mail._check_options(dict.fromkeys(available))
+
+        self.send(reply_to="reply@example.com")
+
+        self.assertEqual(mock_sendmail.call_args.kwargs["reply_to"], "reply@example.com")
+
+    @patch("frappe.sendmail")
+    def test_a_frappe_sendmail_taking_any_keyword_skips_the_check(self, mock_sendmail: Mock) -> None:
+        self.send(raw_html=True, raw_htm=True)
+
+        self.assertIs(mock_sendmail.call_args.kwargs["raw_html"], True)
+
+    def test_an_alias_that_would_override_a_set_value_raises_before_the_communication(self) -> None:
+        cases = {
+            "content": "it would override the message. Use message.",
+            "doctype": "it would override the reference document. Use reference_document.",
+            "name": "it would override the reference document. Use reference_document.",
+        }
+        for alias, reason in cases.items():
+            # Also with a mocked frappe.sendmail, which takes any keyword argument.
+            for mocked in (False, True):
+                with (
+                    self.subTest(alias=alias, mocked=mocked),
+                    patch.object(mail, "make_communication") as make,
+                    patch("frappe.sendmail", **({} if mocked else {"new": frappe.sendmail})),
+                ):
+                    with self.assertRaises(TypeError) as raised:
+                        self.send(**{alias: "Note"})
+                    self.assertEqual(str(raised.exception), f"sendmail doesn't take {alias!r}: {reason}")
+                    make.assert_not_called()
