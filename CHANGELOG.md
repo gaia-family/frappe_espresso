@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Documentation
+
+- The README explains which helpers check permissions. Skipping the check by default in `get_doc`, `get_doc_or_none`, `get_cached_doc` and `get_last_doc` is intended: it matches `frappe.get_doc`, `frappe.get_cached_doc` and `frappe.get_last_doc`. Earlier releases listed it as a known issue.
+
+## Unreleased
+
 ### Changed
 
 - `get_list_of_docs` loads the listed documents together, instead of with one `frappe.get_doc` call each. For every 1,000 documents (`BATCH_SIZE`) it runs one query for the documents and one per child table, so the number of queries no longer grows with each document. The documents are built as `frappe.get_doc` builds them, in the listed order. Virtual DocTypes are still loaded one at a time by their controller.
