@@ -5,6 +5,7 @@
 ### Added
 
 - `SendmailOptions` lists four more `frappe.sendmail` options, so type checkers accept them: `raw_html`, `add_css` and `wrapper` from Frappe 16, and `auto_submitted` from v15.128.0 and v16.61.0. The README lists the first release that has each option.
+- `sendmail` checks its options against the installed `frappe.sendmail` before writing anything. An option the installed Frappe lacks raises `TypeError` naming the release that added it, instead of an "unexpected keyword argument" error from `frappe.sendmail` after the Communication was created.
 - Tested on Frappe 16 as well as Frappe 15. CI runs the tests on the first and latest release of each: v15.0.0, v15.128.0, v16.0.0 and v16.61.0.
 
 ### Changed

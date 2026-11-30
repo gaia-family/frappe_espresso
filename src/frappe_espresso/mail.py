@@ -1,8 +1,10 @@
 """Send email through Frappe and log it as a Communication on the related documents."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
-from typing import Any, Literal, TypedDict, Unpack
+import inspect
+import re
+from typing import Any, Final, Literal, TypedDict, Unpack
 
 import frappe
 from frappe.core.doctype.communication.email import _make as make_communication
@@ -21,8 +23,8 @@ class SendmailOptions(TypedDict, total=False):
     """Optional arguments `sendmail` passes through to `frappe.sendmail` unchanged.
 
     These are `frappe.sendmail`'s parameters that `sendmail` doesn't set itself, typed as
-    Frappe 15 and 16 use them. Some exist only from a later release, and passing one to an
-    earlier release fails at runtime; the README lists them. Leaving out `content`, `doctype`
+    Frappe 15 and 16 use them. Some exist only from a later release (`OPTION_FIRST_RELEASES`):
+    `sendmail` raises TypeError, before writing anything, if the installed Frappe lacks one. Leaving out `content`, `doctype`
     and `name` is deliberate: they're older names for `message`, `reference_doctype` and
     `reference_name`, which `sendmail` sets.
     """
@@ -58,6 +60,55 @@ class SendmailOptions(TypedDict, total=False):
     add_css: bool
     # Frappe 16 only. The Jinja template the email is wrapped in.
     wrapper: str | None
+
+
+# The first release of each Frappe major version whose `frappe.sendmail` takes the option.
+# Options not listed here exist in every Frappe 15 and 16 release; a major version missing
+# from an entry never has the option.
+OPTION_FIRST_RELEASES: Final[dict[str, dict[int, tuple[int, int, int]]]] = {
+    "x_priority": {15: (15, 64, 0), 16: (16, 0, 0)},
+    "email_headers": {15: (15, 72, 0), 16: (16, 0, 0)},
+    "redact_message_after_send": {15: (15, 116, 0), 16: (16, 28, 0)},
+    "auto_submitted": {15: (15, 128, 0), 16: (16, 61, 0)},
+    "raw_html": {16: (16, 0, 0)},
+    "add_css": {16: (16, 0, 0)},
+    "wrapper": {16: (16, 50, 0)},
+}
+
+
+def _check_options(options: Mapping[str, Any]) -> None:
+    """Raise TypeError for an option the installed `frappe.sendmail` doesn't take.
+
+    Type checkers accept every option in `SendmailOptions`, whatever Frappe is installed, so
+    this catches one the installed release lacks before `sendmail` writes anything.
+    """
+    parameters = inspect.signature(frappe.sendmail).parameters.values()
+    # A frappe.sendmail that takes **kwargs, such as a test mock, accepts any name.
+    if any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters):
+        return
+    names = {parameter.name for parameter in parameters}
+    for option in options:
+        if option not in names:
+            raise TypeError(_unsupported_option_message(option))
+
+
+def _unsupported_option_message(option: str) -> str:
+    installed = frappe.__version__
+    if option not in SendmailOptions.__optional_keys__:
+        return f"{option!r} is not a frappe.sendmail option"
+    major = re.match(r"\d+", installed)
+    first_releases = OPTION_FIRST_RELEASES.get(option, {})
+    later = [
+        release
+        for release_major, release in sorted(first_releases.items())
+        if major is not None and release_major >= int(major[0])
+    ]
+    if later:
+        version = ".".join(str(part) for part in later[0])
+        return (
+            f"sendmail option {option!r} needs Frappe v{version} or later; this site runs Frappe {installed}"
+        )
+    return f"sendmail option {option!r} isn't available in Frappe {installed}"
 
 
 def set_tracking_base_url(provider: Callable[[], str] | None) -> None:
@@ -118,6 +169,8 @@ def sendmail(
 
     if not sender.strip():
         raise ValueError("sendmail requires an explicit sender, e.g. 'Example <noreply@example.com>'")
+
+    _check_options(kwargs)
 
     reference_doctype = None
     reference_name = None

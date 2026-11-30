@@ -61,7 +61,7 @@ espresso.sendmail(
 
 The tracking pixel points at Frappe's site URL. To use another base URL, call `espresso.set_tracking_base_url(lambda: "https://example.com")` once at startup.
 
-Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frappe.sendmail` unchanged. `SendmailOptions` lists them with their types, so type checkers can catch misspelled names and wrong types. It follows the latest tested releases, Frappe v15.128.0 and v16.61.0. Type checkers can't tell which Frappe version you have, so some listed options don't exist in earlier releases, and passing one there fails at runtime:
+Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frappe.sendmail` unchanged. `SendmailOptions` lists them with their types, so type checkers can catch misspelled names and wrong types. It follows the latest tested releases, Frappe v15.128.0 and v16.61.0. Type checkers can't tell which Frappe version you have, so some listed options don't exist in earlier releases. Passing one there raises `TypeError` before anything is written, naming the release that added it, for example `sendmail option 'raw_html' needs Frappe v16.0.0 or later; this site runs Frappe 15.128.0`:
 
 | Option | First Frappe 15 release | First Frappe 16 release |
 |---|---|---|

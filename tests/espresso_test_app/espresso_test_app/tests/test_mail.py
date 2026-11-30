@@ -2,7 +2,7 @@
 
 import inspect
 import re
-from typing import Final
+from typing import Any, Final
 from unittest.mock import Mock, patch
 
 import frappe
@@ -15,7 +15,8 @@ from espresso_test_app.espresso_test_app.doctype.espresso_test_note.espresso_tes
     EspressoTestNote,
 )
 import frappe_espresso as espresso
-from frappe_espresso.mail import SendmailOptions
+from frappe_espresso import mail
+from frappe_espresso.mail import OPTION_FIRST_RELEASES, SendmailOptions
 
 TEST_SENDER: Final = "Example <noreply@example.com>"
 TEST_USER: Final = "espresso-sender@example.com"
@@ -378,19 +379,6 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
             )
 
 
-# The first release of each Frappe major version whose `frappe.sendmail` takes the option.
-# Options not listed here exist in every Frappe 15 and 16 release; a major version missing
-# from an entry never has the option. The README lists the same releases.
-OPTION_FIRST_RELEASES: Final[dict[str, dict[int, tuple[int, int, int]]]] = {
-    "x_priority": {15: (15, 64, 0), 16: (16, 0, 0)},
-    "email_headers": {15: (15, 72, 0), 16: (16, 0, 0)},
-    "redact_message_after_send": {15: (15, 116, 0), 16: (16, 28, 0)},
-    "auto_submitted": {15: (15, 128, 0), 16: (16, 61, 0)},
-    "raw_html": {16: (16, 0, 0)},
-    "add_css": {16: (16, 0, 0)},
-    "wrapper": {16: (16, 50, 0)},
-}
-
 # frappe.sendmail parameters that SendmailOptions leaves out on purpose: `sendmail` sets these,
 # and `content`, `doctype` and `name` are older names for `message`, `reference_doctype` and
 # `reference_name`.
@@ -442,3 +430,53 @@ class TestSendmailOptions(FrappeTestCase):  # type: ignore[misc] # Class cannot 
             self.frappe_parameters - own_parameters - SendmailOptions.__optional_keys__ - SET_BY_SENDMAIL
         )
         self.assertEqual(unaccounted, set())
+
+    def missing_options(self) -> list[str]:
+        return sorted(SendmailOptions.__optional_keys__ - self.frappe_parameters)
+
+    def send(self, **options: Any) -> None:
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            reference_document=make_note(),
+            **options,
+        )
+
+    def test_an_option_the_installed_frappe_lacks_raises_before_the_communication(self) -> None:
+        # Every option exists in the latest tested releases, so there this test has no cases.
+        for option in self.missing_options():
+            firsts = OPTION_FIRST_RELEASES[option]
+            first = firsts.get(self.release[0]) or min(r for m, r in firsts.items() if m > self.release[0])
+            with self.subTest(option=option), patch.object(mail, "make_communication") as make:
+                with self.assertRaises(TypeError) as raised:
+                    self.send(**{option: True})
+                make.assert_not_called()
+                self.assertEqual(
+                    str(raised.exception),
+                    f"sendmail option {option!r} needs Frappe v{'.'.join(map(str, first))} or later;"
+                    f" this site runs Frappe {frappe.__version__}",
+                )
+
+    def test_an_unknown_option_raises_before_the_communication(self) -> None:
+        with patch.object(mail, "make_communication") as make:
+            with self.assertRaisesRegex(TypeError, r"^'raw_htm' is not a frappe.sendmail option$"):
+                self.send(raw_htm=True)
+            make.assert_not_called()
+
+    @patch("frappe.sendmail")
+    def test_options_the_installed_frappe_has_are_passed_through(self, mock_sendmail: Mock) -> None:
+        available = SendmailOptions.__optional_keys__ & self.frappe_parameters
+        # A Mock takes any keyword argument, so check against the real signature directly.
+        mail._check_options(dict.fromkeys(available))
+
+        self.send(reply_to="reply@example.com")
+
+        self.assertEqual(mock_sendmail.call_args.kwargs["reply_to"], "reply@example.com")
+
+    @patch("frappe.sendmail")
+    def test_a_frappe_sendmail_taking_any_keyword_skips_the_check(self, mock_sendmail: Mock) -> None:
+        self.send(raw_html=True, raw_htm=True)
+
+        self.assertIs(mock_sendmail.call_args.kwargs["raw_html"], True)
