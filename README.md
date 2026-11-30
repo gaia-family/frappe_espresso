@@ -2,7 +2,7 @@
 
 Typed helpers for [Frappe](https://frappeframework.com): load, create and query documents as their own controller classes, and send emails that are logged as Communications.
 
-Tested with Frappe 15 (v15.118.0) on Python 3.11.
+Tested with Frappe 15 (v15.118.0) on Python 3.11, and Frappe 16 (v16.61.0) on Python 3.14.
 
 ## Install
 
@@ -120,7 +120,7 @@ Some rules skip `patches/`, `commands/` and test files. Semgrep skips `tests/` f
 
 ## Tests
 
-The tests need a Frappe site, so they live in a small Frappe app, [`tests/espresso_test_app`](tests/espresso_test_app), with DocTypes made for testing. CI (`.github/workflows/tests.yml`) builds a Frappe 15 bench, installs this package and the test app on a fresh site, and runs:
+The tests need a Frappe site, so they live in a small Frappe app, [`tests/espresso_test_app`](tests/espresso_test_app), with DocTypes made for testing. CI (`.github/workflows/tests.yml`) builds a Frappe 15 bench and a Frappe 16 bench. On each, it installs this package and the test app on a fresh site and runs:
 
 ```bash
 bench --site test.localhost run-tests --app espresso_test_app
