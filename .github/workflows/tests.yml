@@ -17,8 +17,15 @@ jobs:
       fail-fast: false
       matrix:
         # Frappe framework versions the package is tested against, passed to
-        # `bench init --version`.
-        frappe: ["v15.118.0"]
+        # `bench init --version`, each with the Python and MariaDB it supports.
+        # Frappe 16 requires Python 3.14 and is tested upstream on MariaDB 11.8.
+        include:
+          - frappe: "v15.118.0"
+            python: "3.11.6"
+            mariadb: "10.6"
+          - frappe: "v16.61.0"
+            python: "3.14"
+            mariadb: "11.8"
     services:
       redis-cache:
         image: redis:alpine
@@ -29,7 +36,7 @@ jobs:
         ports:
           - 11000:6379
       mariadb:
-        image: mariadb:10.6
+        image: mariadb:${{ matrix.mariadb }}
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
@@ -41,7 +48,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11.6"
+          python-version: ${{ matrix.python }}
 
       - uses: actions/setup-node@v4
         with:
