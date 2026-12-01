@@ -13,6 +13,7 @@ from typing import Any
 
 import click
 import frappe
+from frappe.model import no_value_fields
 from frappe.model.document import Document
 from frappe.tests.utils import FrappeTestCase
 
@@ -56,6 +57,7 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
     parent: Document
     autoincrement: Document
     options: Document
+    field_types: Document
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -116,10 +118,22 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
             )
         )
 
+        cls.field_types = insert_doctype(
+            simple_doctype(
+                "Types Exporter Test Field Types",
+                [
+                    {"fieldname": "location", "fieldtype": "Geolocation", "label": "Location"},
+                    {"fieldname": "symbol", "fieldtype": "Icon", "label": "Symbol"},
+                    {"fieldname": "signed_by", "fieldtype": "Signature", "label": "Signed By"},
+                ],
+            )
+        )
+
     @classmethod
     def tearDownClass(cls) -> None:
         module_path = frappe.get_module_path(MODULE_NAME)
         for name in (
+            "Types Exporter Test Field Types",
             "Types Exporter Test Options",
             "Types Exporter Test Autoincrement",
             "Types Exporter Test Parent",
@@ -214,6 +228,15 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertIn('\tOptionOne = "Option 1"\n', enums)
         self.assertIn('\tYesconfirmed = "Yes (confirmed)"\n', enums)
 
+    def test_geolocation_icon_and_signature_fields_are_typed(self) -> None:
+        type_exporter = TypeExporter(self.field_types)
+        type_exporter.export_types()
+
+        code = type_exporter.controller_path.read_text()
+        self.assertIn("\t\tlocation: str | None\n", code)
+        self.assertIn("\t\tsymbol: str | None\n", code)
+        self.assertIn("\t\tsigned_by: str | None\n", code)
+
     def test_keyword_fieldnames_are_left_out(self) -> None:
         doctype = frappe.get_doc("DocType", self.doctype_with_link.name)
         doctype.append("fields", {"fieldname": "class", "fieldtype": "Data", "label": "Class"})
@@ -296,6 +319,20 @@ class TestFieldTypes(FrappeTestCase):  # type: ignore[misc] # Class cannot subcl
         generated types. `Table MultiSelect` was such a key for as long as it existed.
         """
         self.assertEqual([key for key in TYPES_DICT if " " in key], [])
+
+    def test_every_field_type_that_holds_a_value_is_mapped(self) -> None:
+        """Checked against the field types a DocType can use in the Frappe release under test,
+        so a field type added in a later release fails here until it's mapped. Layout types,
+        such as Section Break, hold no value and aren't mapped; tables are.
+        """
+        fieldtypes = frappe.get_meta("DocField").get_field("fieldtype").options.split("\n")
+        holding_a_value = [
+            t for t in fieldtypes if t not in no_value_fields or t in ("Table", "Table MultiSelect")
+        ]
+
+        unmapped = [t for t in holding_a_value if t.replace(" ", "") not in TYPES_DICT]
+
+        self.assertEqual(unmapped, [])
 
     def test_table_multiselect_is_a_list(self) -> None:
         self.assertEqual(TYPES_DICT["TableMultiSelect"]["type"], "list")
