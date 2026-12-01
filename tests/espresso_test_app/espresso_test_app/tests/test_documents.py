@@ -532,8 +532,11 @@ class TestGetListOfDocsLoading(FrappeTestCase):  # type: ignore[misc] # Class ca
         self.assertIsNot(results[0], results[1])
 
     def test_a_listed_document_that_no_longer_exists_raises_does_not_exist(self) -> None:
-        # For example, a document deleted between listing the names and loading the rows.
-        with patch.object(frappe, "get_list", return_value=[frappe._dict(name="NONEXISTENT-ORDER")]):
+        # A document deleted between listing the names and loading the rows. Its name is a real
+        # autoincrement name, an integer: Postgres refuses to compare that column with text.
+        order = make_order()
+        frappe.delete_doc(EspressoTestOrder._doctype, order.name)
+        with patch.object(frappe, "get_list", return_value=[frappe._dict(name=order.name)]):
             with self.assertRaises(frappe.DoesNotExistError):
                 espresso.get_list_of_docs(EspressoTestOrder)
 
