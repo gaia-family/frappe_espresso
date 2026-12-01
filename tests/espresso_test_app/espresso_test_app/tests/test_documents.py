@@ -536,9 +536,18 @@ class TestGetListOfDocsLoading(FrappeTestCase):  # type: ignore[misc] # Class ca
         # autoincrement name, an integer: Postgres refuses to compare that column with text.
         order = make_order()
         frappe.delete_doc(EspressoTestOrder._doctype, order.name)
+        with self.assertRaises(frappe.DoesNotExistError) as expected:
+            frappe.get_doc(EspressoTestOrder._doctype, order.name)
+
         with patch.object(frappe, "get_list", return_value=[frappe._dict(name=order.name)]):
-            with self.assertRaises(frappe.DoesNotExistError):
+            with self.assertRaises(frappe.DoesNotExistError) as raised:
                 espresso.get_list_of_docs(EspressoTestOrder)
+
+        # The same error frappe.get_doc raises, as the installed Frappe release builds it.
+        self.assertEqual(str(raised.exception), str(expected.exception))
+        self.assertEqual(
+            getattr(raised.exception, "doctype", None), getattr(expected.exception, "doctype", None)
+        )
 
     def test_virtual_doctype_documents_are_loaded_by_their_controller(self) -> None:
         results = espresso.get_list_of_docs(EspressoTestVirtualNote)

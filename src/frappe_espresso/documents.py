@@ -243,12 +243,9 @@ def _load_docs(doctype: str, names: list[Any]) -> list[Document]:
     docs = []
     for name in names:
         row = rows.get(str(name))
-        if row is None:
-            frappe.throw(
-                frappe._("{0} {1} not found").format(frappe._(doctype), name),
-                frappe.DoesNotExistError(doctype=doctype),
-            )
-        docs.append(frappe.get_doc(row))
+        # A listed document with no row was deleted after listing. Loading it on its own
+        # raises Frappe's own "not found" error, which differs between Frappe releases.
+        docs.append(frappe.get_doc(row) if row is not None else frappe.get_doc(doctype, name))
     return docs
 
 
