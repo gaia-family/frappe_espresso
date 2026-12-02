@@ -59,7 +59,13 @@ espresso.sendmail(
 )
 ```
 
-The tracking pixel points at Frappe's site URL. To use another base URL, call `espresso.set_tracking_base_url(lambda: "https://example.com")` once at startup.
+**Read tracking.** When `sendmail` creates a Communication, it passes the template a `tracking_pixel` URL. Your template shows it as an image, for example `{% if tracking_pixel %}<img src="{{ tracking_pixel }}" />{% endif %}`. When the recipient's mail client loads the image, Frappe's `mark_email_as_seen` endpoint marks the Communication as read. Some things to know:
+
+- The pixel is only in emails sent with a `template` that shows it. An email sent with a plain `message`, or with `add_communication=False`, has none.
+- The URL points at Frappe's site URL. To use another base URL, call `espresso.set_tracking_base_url(lambda: "https://example.com")` once at startup.
+- The URL isn't signed: anyone who knows a Communication's name could mark it as read. Frappe's own pixel works the same way.
+- Frappe has its own pixel for the same endpoint. It's added when the sending Email Account has "Track Email Status" on, and only where the email has Frappe's standard footer. If both are in one email, both mark the same Communication, which is harmless.
+- Frappe's `email_read_tracker_url` option is something else. It points the pixel at your own endpoint, with signed parameters, and doesn't mark the Communication.
 
 Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frappe.sendmail` unchanged. `SendmailOptions` lists them with their types, so type checkers can catch misspelled names and wrong types. It follows the latest tested releases, Frappe v15.128.0 and v16.61.0. Type checkers can't tell which Frappe version you have, so some listed options don't exist in earlier releases. Passing one there raises `TypeError` before anything is written, naming the release that added it, for example `sendmail option 'raw_html' needs Frappe v16.0.0 or later; this site runs Frappe 15.128.0`:
 
