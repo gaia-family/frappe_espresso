@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   tests:
-    name: Tests (Frappe ${{ matrix.frappe }})
+    name: Tests (Frappe ${{ matrix.frappe }}${{ matrix.db == 'postgres' && ', Postgres' || '' }})
     # Pinned: setup-python has no 3.11.6 build for ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     strategy:
@@ -39,6 +39,16 @@ jobs:
           - frappe: "v16.61.0"
             python: "3.14"
             mariadb: "11.8"
+          # Postgres, on the latest release of each, with the Postgres version Frappe's own CI
+          # uses for it. Every job above runs on MariaDB.
+          - frappe: "v15.128.0"
+            python: "3.11.6"
+            db: postgres
+            postgres: "12.4"
+          - frappe: "v16.61.0"
+            python: "3.14"
+            db: postgres
+            postgres: "18.0"
     services:
       redis-cache:
         image: redis:alpine
@@ -48,14 +58,22 @@ jobs:
         image: redis:alpine
         ports:
           - 11000:6379
+      # Both databases run in every job; the test site uses the one `matrix.db` names.
       mariadb:
-        image: mariadb:${{ matrix.mariadb }}
+        image: mariadb:${{ matrix.mariadb || '11.8' }}
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
         # A cold mariadb-install-db can take 30s, so give the health check a start period.
         options: --health-cmd="mariadb-admin ping" --health-start-period=60s --health-interval=5s --health-timeout=5s --health-retries=6
+      postgres:
+        image: postgres:${{ matrix.postgres || '18.0' }}
+        env:
+          POSTGRES_PASSWORD: root
+        ports:
+          - 5432:5432
+        options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=10
     steps:
       - uses: actions/checkout@v4
 
@@ -67,12 +85,13 @@ jobs:
         with:
           node-version: "24.13.0"
 
-      - name: Install MariaDB client
+      - name: Install the database clients
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq mariadb-client
+          sudo apt-get install -y -qq mariadb-client postgresql-client
 
       - name: Configure MariaDB
+        if: matrix.db != 'postgres'
         run: |
           # Frappe needs utf8mb4. Copy the setting into the service container and restart it.
           cat > /tmp/mariadb-custom.cnf << 'CNF'
@@ -116,7 +135,12 @@ jobs:
       - name: Create the test site
         working-directory: /home/runner/frappe-bench
         run: |
-          bench new-site --db-root-password root --admin-password admin test.localhost
+          if [ "${{ matrix.db }}" = "postgres" ]; then
+            bench new-site --db-type postgres --db-host 127.0.0.1 --db-port 5432 \
+              --db-root-username postgres --db-root-password root --admin-password admin test.localhost
+          else
+            bench new-site --db-root-password root --admin-password admin test.localhost
+          fi
           bench --site test.localhost install-app espresso_test_app
           bench --site test.localhost set-config allow_tests true
           # The type exporter tests create standard DocTypes, which Frappe writes to disk
