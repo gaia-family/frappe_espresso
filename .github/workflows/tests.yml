@@ -1,6 +1,8 @@
 name: Tests
 
 on:
+  # Pull requests only. Merges to main aren't rerun, to save CI minutes: each pull request
+  # was tested before merging, though not against later changes to main.
   pull_request:
     # A pull request that only changes documentation skips the tests: the workflow runs if any
     # changed file isn't listed here. Nothing on main requires these checks, so skipping them
@@ -8,8 +10,6 @@ on:
     paths-ignore:
       - "**.md"
       - "LICENSE"
-  push:
-    branches: [main]
 
 permissions:
   contents: read
