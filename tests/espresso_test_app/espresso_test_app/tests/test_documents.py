@@ -7,6 +7,7 @@ themselves are checked statically by mypy in `check_types.py`.
 """
 
 from collections.abc import Callable
+import re
 from typing import Any
 from unittest.mock import patch
 
@@ -463,7 +464,10 @@ class TestGetListOfDocsLoading(FrappeTestCase):  # type: ignore[misc] # Class ca
                 )
             )
 
-        parent_queries = [q for q in queries if q.startswith("SELECT * FROM `tabEspresso Test Order` WHERE")]
+        # MariaDB quotes names with backticks, Postgres with double quotes.
+        parent_queries = [
+            q for q in queries if re.match(r'SELECT \* FROM [`"]tabEspresso Test Order[`"] WHERE', q)
+        ]
         self.assertEqual([q.count("%(param") for q in parent_queries], [2, 2, 1])
         self.assertEqual(
             [(doc.name, [row.item for row in doc.items]) for doc in results],
@@ -519,23 +523,35 @@ class TestGetListOfDocsLoading(FrappeTestCase):  # type: ignore[misc] # Class ca
         self.assertEqual([row.item for row in results[0].extra_items], ["Mug"])
 
     def test_a_name_listed_twice_gives_two_documents(self) -> None:
-        # Listing a child table column gives one row per child row, so the name repeats.
+        # Listing a child table column gives one row per child row, so the name repeats. The
+        # listing is simulated: on Postgres, Frappe 16's own get_list can't join a child table to
+        # an autoincrement parent, whose name is an integer while the child's `parent` is text.
         order = make_order("Beans", "Filters")
+        listed = [frappe._dict(name=order.name, item="Beans"), frappe._dict(name=order.name, item="Filters")]
 
-        results = espresso.get_list_of_docs(
-            EspressoTestOrder,
-            filters={"name": order.name},
-            fields=["name", "`tabEspresso Test Order Item`.item"],
-        )
+        with patch.object(frappe, "get_list", return_value=listed):
+            results = espresso.get_list_of_docs(EspressoTestOrder)
 
         self.assertEqual([doc.name for doc in results], [order.name, order.name])
         self.assertIsNot(results[0], results[1])
 
     def test_a_listed_document_that_no_longer_exists_raises_does_not_exist(self) -> None:
-        # For example, a document deleted between listing the names and loading the rows.
-        with patch.object(frappe, "get_list", return_value=[frappe._dict(name="NONEXISTENT-ORDER")]):
-            with self.assertRaises(frappe.DoesNotExistError):
+        # A document deleted between listing the names and loading the rows. Its name is a real
+        # autoincrement name, an integer: Postgres refuses to compare that column with text.
+        order = make_order()
+        frappe.delete_doc(EspressoTestOrder._doctype, order.name)
+        with self.assertRaises(frappe.DoesNotExistError) as expected:
+            frappe.get_doc(EspressoTestOrder._doctype, order.name)
+
+        with patch.object(frappe, "get_list", return_value=[frappe._dict(name=order.name)]):
+            with self.assertRaises(frappe.DoesNotExistError) as raised:
                 espresso.get_list_of_docs(EspressoTestOrder)
+
+        # The same error frappe.get_doc raises, as the installed Frappe release builds it.
+        self.assertEqual(str(raised.exception), str(expected.exception))
+        self.assertEqual(
+            getattr(raised.exception, "doctype", None), getattr(expected.exception, "doctype", None)
+        )
 
     def test_virtual_doctype_documents_are_loaded_by_their_controller(self) -> None:
         results = espresso.get_list_of_docs(EspressoTestVirtualNote)
