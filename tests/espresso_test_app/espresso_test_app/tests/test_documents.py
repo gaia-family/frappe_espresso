@@ -82,13 +82,23 @@ class TestDocumentRetrieval(FrappeTestCase):  # type: ignore[misc] # Class canno
         self.assertIsNone(result)
 
     def test_get_doc_or_none_does_not_show_the_not_found_message(self) -> None:
+        for name in ("NONEXISTENT-NOTE-ID", {"title": "NONEXISTENT-NOTE-TITLE"}):
+            with self.subTest(name=name):
+                frappe.local.message_log = []
+
+                espresso.get_doc_or_none(EspressoTestNote, name)
+
+                self.assertEqual(frappe.local.message_log, [])
+
+    def test_get_doc_or_none_keeps_messages_logged_before_it(self) -> None:
         frappe.local.message_log = []
+        frappe.msgprint("Logged before the load")
 
         espresso.get_doc_or_none(EspressoTestNote, "NONEXISTENT-NOTE-ID")
 
-        self.assertEqual(frappe.local.message_log, [])
+        self.assertEqual([m["message"] for m in frappe.local.message_log], ["Logged before the load"])
 
-    def test_get_doc_or_none_restores_message_muting(self) -> None:
+    def test_get_doc_or_none_leaves_the_callers_muting_unchanged(self) -> None:
         note = make_note()
         for name in (note.name, "NONEXISTENT-NOTE-ID"):
             for setting in (True, False):
@@ -321,13 +331,16 @@ class TestDocumentHelpers(FrappeTestCase):  # type: ignore[misc] # Class cannot 
 
     def test_get_doc_or_none_raises_a_permission_error(self) -> None:
         # Only a missing document becomes None; a document the user may not read still raises.
+        # Its message reaches the user, as with get_doc.
         note = make_note()
+        frappe.local.message_log = []
         frappe.set_user("Guest")
         try:
             with self.assertRaises(frappe.PermissionError):
                 espresso.get_doc_or_none(EspressoTestNote, note.name, ignore_permissions=False)
         finally:
             frappe.set_user("Administrator")
+        self.assertNotEqual(frappe.local.message_log, [])
 
     def test_ignore_permissions_must_be_a_bool(self) -> None:
         note = make_note()

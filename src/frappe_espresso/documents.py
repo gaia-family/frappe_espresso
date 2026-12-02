@@ -67,16 +67,17 @@ def get_doc_or_none(
 
     Returns:
         The document if found, None otherwise
+
+    A missing document isn't an error here, so Frappe's "not found" message is removed and
+    doesn't reach the user. Any other message, such as a permission error's, is left as it is.
     """
-    previous_mute_messages = frappe.flags.mute_messages
+    messages_before = len(frappe.local.message_log)
     try:
-        # Mute messages to prevent "X not found" from reaching frontend
-        frappe.flags.mute_messages = True
         return get_doc(doctype_class, name, *args, **kwargs)
     except frappe.DoesNotExistError:
+        # Remove the messages the failed load added, which include "not found".
+        del frappe.local.message_log[messages_before:]
         return None
-    finally:
-        frappe.flags.mute_messages = previous_mute_messages
 
 
 def new_doc(doctype_class: type[T], *args: Any, **kwargs: Any) -> T:
