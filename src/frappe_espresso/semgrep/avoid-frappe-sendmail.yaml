@@ -1,6 +1,9 @@
 rules:
   - id: avoid-frappe-sendmail
-    pattern: frappe.sendmail(...)
+    pattern-either:
+      - pattern: frappe.sendmail(...)
+      # Where Frappe 16 defines it; `frappe.sendmail` is a re-export.
+      - pattern: frappe.email.sendmail(...)
     message: |
       Use `espresso.sendmail()` (`import frappe_espresso as espresso`) instead of
       `frappe.sendmail()`. It also records the email as a Communication on the related
