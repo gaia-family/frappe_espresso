@@ -3,12 +3,16 @@ rules:
     patterns:
       - pattern-either:
           - pattern: frappe.get_doc(...)
+          - pattern: frappe.model.document.get_doc(...)
           - pattern: frappe.get_cached_doc(...)
           - pattern: frappe.new_doc(...)
+          - pattern: frappe.get_last_doc(...)
+          - pattern: frappe.get_single(...)
     message: |
-      Use `get_doc`, `new_doc` or `get_cached_doc` from `frappe_espresso` instead of
-      `frappe.get_doc()`, `frappe.new_doc()` or `frappe.get_cached_doc()`, so the result
-      is typed as the DocType's controller class.
+      Use `get_doc`, `new_doc`, `get_cached_doc` or `get_last_doc` from `frappe_espresso`
+      instead of Frappe's loaders, so the result is typed as the DocType's controller class.
+      For a Single DocType, use `espresso.get_doc(MySettings)` with no name instead of
+      `frappe.get_single()`.
 
       `import frappe_espresso as espresso`, then for example
       `espresso.get_doc(MyDocType, name)`. The first argument is the controller class

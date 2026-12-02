@@ -114,9 +114,9 @@ The exporter skips `bench migrate`. It formats the files it writes with ruff whe
 
 | Rule | Flags |
 | --- | --- |
-| `use-espresso-get-doc` | `frappe.get_doc`, `frappe.get_cached_doc` and `frappe.new_doc`; use the typed helpers instead |
+| `use-espresso-get-doc` | `frappe.get_doc` (also as `frappe.model.document.get_doc`), `frappe.get_cached_doc`, `frappe.new_doc`, `frappe.get_last_doc` and `frappe.get_single`; use the typed helpers instead |
 | `document-doctype-string-enforcement` | A `Document` subclass without a string `_doctype` |
-| `avoid-frappe-sendmail` | `frappe.sendmail`; use `espresso.sendmail` (autofix available) |
+| `avoid-frappe-sendmail` | `frappe.sendmail` and `frappe.email.sendmail`; use `espresso.sendmail` (autofix available for `frappe.sendmail`) |
 | `global-imports-must-end-with-noqa` | An import in the type exporter's generated imports block without `# noqa` |
 | `avoid-frappe-get-all` | `frappe.get_all`, which skips user permissions (autofix to `frappe.get_list`) |
 | `avoid-frappe-db-commit` | `frappe.db.commit`, which ends the transaction early |
