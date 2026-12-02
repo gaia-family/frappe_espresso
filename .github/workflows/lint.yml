@@ -4,6 +4,11 @@ on:
   # Pull requests only. Merges to main aren't rerun, to save CI minutes: each pull request
   # was tested before merging, though not against later changes to main.
   pull_request:
+    # Skipped when every changed file is documentation, as in the test workflow: nothing here
+    # checks Markdown or the license.
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
 
 permissions:
   contents: read
