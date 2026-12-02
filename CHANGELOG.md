@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- The type exporter handles DocType names with hyphens, such as "Pre-Check". It looked for the controller class with only the spaces removed, so it silently wrote no field types. A Select field with a generic name, such as `status`, got an Enum name with a hyphen in it, so the export failed.
 - The type exporter writes types for `Geolocation`, `Icon` and `Signature` fields, as `str`. It left these fields out of the generated types before.
 - `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
 

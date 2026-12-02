@@ -141,9 +141,10 @@ class TypeExporter:
         return doctype_types_file_template.format(enum_definitions="\n\n".join(sorted(self.enum_definitions)))
 
     def _replace_or_add_code(self, new_code: str, new_global_imports_code: str) -> None:
-        despaced_name = self.doctype.replace(" ", "")
+        # The controller's own class name: Frappe drops spaces and hyphens from the DocType name.
+        class_name = self.controller.__name__
 
-        class_definition = f"class {despaced_name}("  # )
+        class_definition = f"class {class_name}("  # )
         code = self.controller_path.read_text()
 
         first_line, *_, last_line = new_code.splitlines()
@@ -154,7 +155,7 @@ class TypeExporter:
             code = code[:existing_block_start] + new_code + code[existing_block_end:]
         elif class_definition in code:  # Add just after class definition
             # Regex by default will only match till line ends, span end is when we need to stop
-            if class_def := re.search(rf"class {despaced_name}\(.*", code):  # )
+            if class_def := re.search(rf"class {re.escape(class_name)}\(.*", code):  # )
                 class_definition_end = class_def.span()[1] + 1
                 code = code[:class_definition_end] + new_code + "\n" + code[class_definition_end:]
 
@@ -315,7 +316,8 @@ class TypeExporter:
         }
         enum_name = str(field.fieldname.replace("_", " ").replace("-", " ").title().replace(" ", ""))
         if enum_name.lower() in generic_names:
-            enum_name = f"{field.parent.title().replace(' ', '')}{enum_name}"
+            # Spaces and hyphens dropped, as in the controller's class name.
+            enum_name = f"{field.parent.title().replace(' ', '').replace('-', '')}{enum_name}"
         return enum_name
 
     def _build_select_enum_import_stmt(self, field: DocField) -> str:

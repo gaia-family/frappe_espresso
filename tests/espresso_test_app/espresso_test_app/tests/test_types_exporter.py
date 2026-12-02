@@ -58,6 +58,7 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
     autoincrement: Document
     options: Document
     field_types: Document
+    unusual_names: dict[str, Document]
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -128,11 +129,28 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
                 ],
             )
         )
+        status: dict[str, Any] = {
+            "fieldname": "status",
+            "fieldtype": "Select",
+            "label": "Status",
+            "options": "Open\nClosed",
+            "reqd": 1,
+        }
+        note: dict[str, Any] = {"fieldname": "note", "fieldtype": "Data", "label": "Note"}
+        cls.unusual_names = {
+            name: insert_doctype(simple_doctype(name, fields))
+            for name, fields in (
+                ("Types Exporter Test Pre-Check", [note, status]),
+                ("Types_Exporter_Test 2", [note]),
+                ("Types Exporter Test IVF", [note, status]),
+            )
+        }
 
     @classmethod
     def tearDownClass(cls) -> None:
         module_path = frappe.get_module_path(MODULE_NAME)
         for name in (
+            *cls.unusual_names,
             "Types Exporter Test Field Types",
             "Types Exporter Test Options",
             "Types Exporter Test Autoincrement",
@@ -236,6 +254,27 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertIn("\t\tlocation: str | None\n", code)
         self.assertIn("\t\tsymbol: str | None\n", code)
         self.assertIn("\t\tsigned_by: str | None\n", code)
+
+    def test_unusual_doctype_names(self) -> None:
+        # A DocType name has letters, digits, spaces, underscores and hyphens, and Frappe's class
+        # name drops the spaces and hyphens. A generic Select field name such as `status` gets an
+        # Enum prefixed with the DocType name, title-cased.
+        cases = {
+            "Types Exporter Test Pre-Check": ("TypesExporterTestPreCheck", "TypesExporterTestPreCheckStatus"),
+            "Types_Exporter_Test 2": ("Types_Exporter_Test2", None),
+            "Types Exporter Test IVF": ("TypesExporterTestIVF", "TypesExporterTestIvfStatus"),
+        }
+        for name, (class_name, enum_name) in cases.items():
+            with self.subTest(doctype=name):
+                type_exporter = TypeExporter(self.unusual_names[name])
+                type_exporter.export_types()
+
+                code = type_exporter.controller_path.read_text()
+                self.assertIn(f"class {class_name}(Document)", code)
+                self.assertIn("\t\tnote: str | None\n", code)
+                if enum_name:
+                    self.assertIn(f"\t\tstatus: {enum_name}\n", code)
+                    self.assertIn(f"class {enum_name}(str, Enum):", type_exporter.types_file_path.read_text())
 
     def test_keyword_fieldnames_are_left_out(self) -> None:
         doctype = frappe.get_doc("DocType", self.doctype_with_link.name)
