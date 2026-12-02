@@ -368,15 +368,21 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         for pixel, communication in zip(pixels, communications, strict=True):
             self.assertIn(f"{PIXEL_PATH}{communication}", pixel)
 
-    def test_blank_sender_is_refused(self) -> None:
-        with self.assertRaises(ValueError):
-            espresso.sendmail(
-                recipients="test@example.com",
-                sender=" ",
-                subject="Test Subject",
-                message="Test Message",
-                reference_document=self.note,
-            )
+    def test_blank_or_missing_sender_is_refused_before_anything_is_written(self) -> None:
+        for sender in (" ", "", None):
+            with (
+                self.subTest(sender=sender),
+                patch.object(mail, "make_communication") as make,
+                self.assertRaisesRegex(ValueError, r"^sendmail needs a sender, such as .*logged-in user"),
+            ):
+                espresso.sendmail(
+                    recipients="test@example.com",
+                    sender=sender,  # type: ignore[arg-type]  # None is checked for untyped callers.
+                    subject="Test Subject",
+                    message="Test Message",
+                    reference_document=self.note,
+                )
+            make.assert_not_called()
 
 
 # frappe.sendmail parameters that SendmailOptions leaves out on purpose: `sendmail` sets these,

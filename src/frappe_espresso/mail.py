@@ -187,13 +187,19 @@ def sendmail(
 
     `timeline_link_documents` takes a list of documents to which the communication will be linked to, in addition to the reference document.
 
-    `sender` is required and must not be blank. Left empty, Frappe records the Communication as sent by
-    the logged-in user, while the delivered message falls back to the outgoing account's default
-    address, so the two disagree.
+    `sender` is required and must not be blank, although Frappe's own sendmail doesn't require one.
+    Frappe falls back to the logged-in user who triggered the email: here that user, or Guest, would
+    be recorded as the Communication's sender while the email goes out from the Email Account's
+    default address. When Frappe sends through a Communication instead, the email goes out under
+    that user's own name and address, exposing a staff member's details to the recipient.
     """
 
-    if not sender.strip():
-        raise ValueError("sendmail requires an explicit sender, e.g. 'Example <noreply@example.com>'")
+    if not sender or not sender.strip():
+        raise ValueError(
+            "sendmail needs a sender, such as 'Example <noreply@example.com>'. Without one, Frappe "
+            "falls back to the logged-in user who triggered the email, which would record that user "
+            "as the Communication's sender."
+        )
 
     _check_options(kwargs)
 
