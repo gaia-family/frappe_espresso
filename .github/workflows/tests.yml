@@ -2,6 +2,12 @@ name: Tests
 
 on:
   pull_request:
+    # A pull request that only changes documentation skips the tests: the workflow runs if any
+    # changed file isn't listed here. Nothing on main requires these checks, so skipping them
+    # doesn't block a merge; if they become required, report them as skipped instead.
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
   push:
     branches: [main]
 
