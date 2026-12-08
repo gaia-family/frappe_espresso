@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shutil
 from typing import Any
+from unittest.mock import patch
 
 import click
 import frappe
@@ -22,7 +23,7 @@ from espresso_test_app.tests.types_exporter_test_files.doctype_with_link_type im
     get_doctype_metadata as get_link_doctype_metadata,
 )
 from frappe_espresso.field_types import NON_NULLABLE_TYPES, TYPES_DICT
-from frappe_espresso.types_exporter import TypeExporter, doctype_on_update
+from frappe_espresso.types_exporter import TypeExporter, doctype_on_update, export_types_if_enabled
 
 FIXTURES = Path(__file__).parent / "types_exporter_test_files"
 MODULE_NAME = "Test Module"
@@ -209,9 +210,9 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
             type_exporter.controller_path.read_text(), read_expected("expected_base_doctype_controller.py")
         )
 
-    def test_saving_a_doctype_exports_the_types_through_the_apps_hook(self) -> None:
-        # The test app registers the exporter in hooks.py as the README says, so a plain save
-        # runs it through Frappe's own hook lookup.
+    def test_saving_a_doctype_exports_the_types_when_its_app_opts_in(self) -> None:
+        # The test app sets espresso_export_types = True, so a plain save runs the exporter
+        # through the hook frappe_espresso registers.
         type_exporter = TypeExporter(self.doctype)
         type_exporter.controller_path.write_text(
             type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")
@@ -222,6 +223,21 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertEqual(
             type_exporter.controller_path.read_text(), read_expected("expected_base_doctype_controller.py")
         )
+
+    def test_doctypes_of_an_app_that_does_not_opt_in_are_not_exported(self) -> None:
+        # Frappe's own hooks.py doesn't set espresso_export_types.
+        with patch("frappe_espresso.types_exporter.doctype_on_update") as export:
+            export_types_if_enabled(frappe.get_doc("DocType", "ToDo"))
+
+        export.assert_not_called()
+
+    def test_custom_doctypes_are_not_exported(self) -> None:
+        custom = frappe.get_doc(simple_doctype("Types Exporter Custom", [], custom=1))
+
+        with patch("frappe_espresso.types_exporter.doctype_on_update") as export:
+            export_types_if_enabled(custom)
+
+        export.assert_not_called()
 
     def test_child_table_field_is_a_list_of_the_child_class(self) -> None:
         type_exporter = TypeExporter(self.parent)

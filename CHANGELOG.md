@@ -4,6 +4,7 @@
 
 ### Added
 
+- The type exporter runs for an app that sets `espresso_export_types = True` in its `hooks.py`, once frappe-espresso is installed as an app. frappe-espresso registers the DocType hook itself, so apps no longer register the exporter in their own `doc_events`. Custom DocTypes are skipped.
 - frappe-espresso installs as a Frappe app: `bench get-app https://github.com/gaia-family/frappe_espresso`, then `bench --site <site> install-app frappe_espresso`. Apps that use it list `gaia-family/frappe_espresso` in `required_apps`, so Frappe installs it first. Bench checks the supported Frappe versions, 15 and 16, from `[tool.bench.frappe-dependencies]`. It adds no DocTypes. It can still be installed with pip alone.
 - `SendmailOptions` lists four more `frappe.sendmail` options, so type checkers accept them: `raw_html`, `add_css` and `wrapper` from Frappe 16, and `auto_submitted` from v15.128.0 and v16.61.0. The README lists the first release that has each option.
 - `sendmail` checks its options against the installed `frappe.sendmail` before writing anything. An option the installed Frappe lacks raises `TypeError` naming the release that added it, instead of an "unexpected keyword argument" error from `frappe.sendmail` after the Communication was created.
@@ -27,7 +28,6 @@
 
 ### Documentation
 
-- The README's type exporter setup works. It registered `frappe_espresso.types_exporter.doctype_on_update` in `hooks.py`, which Frappe refuses with `AppNotInstalledError` when a DocType is saved, because it only runs hooks from installed Frappe apps. The README now shows a one-line function in your own app that calls the exporter, registered in `hooks.py` instead.
 - The README explains `sendmail`'s read tracking: which emails carry the pixel, that its URL isn't signed, and how it relates to Frappe's own tracking pixel and `email_read_tracker_url`.
 - The README explains which helpers check permissions. Skipping the check by default in `get_doc`, `get_doc_or_none`, `get_cached_doc` and `get_last_doc` is intended: it matches `frappe.get_doc`, `frappe.get_cached_doc` and `frappe.get_last_doc`. Earlier releases listed it as a known issue.
 
