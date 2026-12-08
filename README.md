@@ -112,15 +112,15 @@ def doctype_on_update(doc: Any, method: str | None = None) -> None:
     export_doctype_types(doc, method)
 ```
 
-Then register that function and turn off Frappe's own type export in your app's `hooks.py`:
+Then register that function in your app's `hooks.py`:
 
 ```python
 doc_events = {
     "DocType": {"on_update": "your_app.doc_events.doctype_on_update"},
 }
-
-export_python_type_annotations = False
 ```
+
+If your `hooks.py` sets `export_python_type_annotations = True`, remove it or set it to `False`. That setting turns on Frappe's own type export, which writes the same `# begin: auto-generated types` block in the controller, so the two exporters would overwrite each other. Apps made with `bench new-app` leave it off.
 
 The exporter skips `bench migrate`. It formats the files it writes with ruff when ruff is installed in the bench's environment, and logs a warning otherwise.
 
