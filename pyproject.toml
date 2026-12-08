@@ -3,7 +3,9 @@ requires = ["flit_core>=3.9,<4"]
 build-backend = "flit_core.buildapi"
 
 [project]
-name = "frappe-espresso"
+# Underscored, as bench requires: it renames the app folder to this name. PyPI treats
+# "frappe_espresso" and "frappe-espresso" as the same name.
+name = "frappe_espresso"
 description = "Typed document helpers and Communication-logged email for Frappe."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -35,6 +37,11 @@ Source = "https://github.com/gaia-family/frappe-espresso"
 
 [tool.flit.module]
 name = "frappe_espresso"
+
+[tool.bench.frappe-dependencies]
+# The Frappe versions this app supports, which bench checks on install. The "-dev" lower
+# bound admits development builds, which report versions such as "16.0.0-dev".
+frappe = ">=15.0.0-dev,<17.0.0"
 
 [tool.ruff]
 line-length = 110
@@ -68,8 +75,8 @@ docstring-code-format = true
 
 [tool.mypy]
 python_version = "3.11"
-files = ["src", "tests/espresso_test_app/espresso_test_app"]
-mypy_path = ["src", "tests/espresso_test_app"]
+files = ["frappe_espresso", "tests/espresso_test_app/espresso_test_app"]
+mypy_path = ["tests/espresso_test_app"]
 # The expected files import modules that exist only while the exporter tests run.
 exclude = ["types_exporter_test_files/"]
 strict = true

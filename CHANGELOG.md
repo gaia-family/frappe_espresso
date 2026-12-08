@@ -4,6 +4,7 @@
 
 ### Added
 
+- frappe-espresso installs as a Frappe app: `bench get-app https://github.com/gaia-family/frappe-espresso`, then `bench --site <site> install-app frappe_espresso`. Apps that use it list `frappe_espresso` in `required_apps`, so Frappe installs it first. Bench checks the supported Frappe versions, 15 and 16, from `[tool.bench.frappe-dependencies]`. It adds no DocTypes. It can still be installed with pip alone.
 - `SendmailOptions` lists four more `frappe.sendmail` options, so type checkers accept them: `raw_html`, `add_css` and `wrapper` from Frappe 16, and `auto_submitted` from v15.128.0 and v16.61.0. The README lists the first release that has each option.
 - `sendmail` checks its options against the installed `frappe.sendmail` before writing anything. An option the installed Frappe lacks raises `TypeError` naming the release that added it, instead of an "unexpected keyword argument" error from `frappe.sendmail` after the Communication was created.
 - `sendmail` raises `TypeError` for `content`, `doctype` and `name`. `frappe.sendmail` takes them as older names for `message`, `reference_doctype` and `reference_name`, and uses them over those values, so passing one replaced the email body or the linked document that `sendmail` sets. Type checkers already rejected them.
@@ -11,6 +12,8 @@
 
 ### Changed
 
+- The distribution is named `frappe_espresso`, the name bench gives the app's folder. pip treats `frappe-espresso` and `frappe_espresso` as the same name, so existing requirements still work.
+- The package moved from `src/frappe_espresso` to `frappe_espresso` at the root of the repository, where bench looks for an app's `hooks.py`. The Semgrep rules are now at `frappe_espresso/semgrep`.
 - `get_doc_or_none` no longer mutes all of Frappe's messages while it loads. For a missing document, it removes only the messages the failed load added, which include "not found", since a missing document isn't an error there. Other messages now reach the user as they do with `get_doc`: a user without read permission sees the permission error's message, which was hidden before.
 - `sendmail`'s error for a blank sender says what Frappe would do without one, and `sender=None` now raises the same `ValueError` instead of `AttributeError`. The README explains why a sender is required.
 - The Semgrep rules flag more untyped loaders and email calls. `use-espresso-get-doc` now also flags `frappe.get_last_doc`, `frappe.get_single` and `frappe.model.document.get_doc`, and `avoid-frappe-sendmail` flags `frappe.email.sendmail`. Projects using the rules may see new findings.

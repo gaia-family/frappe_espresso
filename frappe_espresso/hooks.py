@@ -1,0 +1,5 @@
+app_name = "frappe_espresso"
+app_title = "Frappe Espresso"
+app_publisher = "Gaia Family"
+app_description = "Typed document helpers and Communication-logged email for Frappe."
+app_license = "MIT"
