@@ -111,6 +111,15 @@ semgrep --metrics=off --test --config frappe_espresso/semgrep semgrep_tests
 python scripts/check_semgrep_exclusions.py
 ```
 
+To release, set `__version__` in `frappe_espresso/__init__.py`, date the changelog, merge, then tag the merge commit on main:
+
+```bash
+git tag -a v0.2.0 -m "frappe-espresso 0.2.0"
+git push origin v0.2.0
+```
+
+The tag runs the release workflow, which publishes to PyPI. It stops before publishing if the tagged commit isn't on main or the tag doesn't match `__version__`.
+
 ## Type exporter
 
 `frappe_espresso.types_exporter` writes a typed block into a DocType's controller each time the DocType is saved: a type for every field, an Enum for each Select field (in a `<doctype>_types.py` file next to the controller), and the `_doctype` attribute the document helpers need.

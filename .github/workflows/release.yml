@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The full history, to check that the tagged commit is on main.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check the tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Build
+        run: |
+          pip install build twine
+          python -m build
+      - name: Check the tag matches the package version
+        # flit_core names the wheel after __version__, so a tag v0.2.0 needs
+        # frappe_espresso-0.2.0-py3-none-any.whl.
+        run: |
+          wheel="dist/frappe_espresso-${GITHUB_REF_NAME#v}-py3-none-any.whl"
+          if [ ! -f "$wheel" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match __version__: built $(ls dist)"
+            exit 1
+          fi
+      - name: Check the package metadata
+        run: twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # PyPI's trusted publisher for this project names this workflow and environment.
+    environment: pypi
+    permissions:
+      # Lets PyPI verify this run by its OpenID Connect token, in place of an API token.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
