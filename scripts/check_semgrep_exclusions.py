@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-RULES_DIR = Path(__file__).resolve().parent.parent / "src" / "frappe_espresso" / "semgrep"
+RULES_DIR = Path(__file__).resolve().parent.parent / "frappe_espresso" / "semgrep"
 
 EXCLUDED_VIOLATIONS = {
     # path: (source, rules that must not fire there)

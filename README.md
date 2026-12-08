@@ -6,10 +6,25 @@ Tested with the first and latest releases of Frappe 15 (v15.0.0 and v15.128.0, o
 
 ## Install
 
-Install it into your bench's virtualenv, or list it in your app's dependencies:
+Install it as a Frappe app, from your bench's folder:
 
 ```bash
-./env/bin/pip install "frappe-espresso @ git+https://github.com/gaia-family/frappe-espresso@v0.1.1"
+bench get-app https://github.com/gaia-family/frappe_espresso
+bench --site example.localhost install-app frappe_espresso
+```
+
+An app that uses it lists it in its `hooks.py`, so installing that app installs frappe-espresso first:
+
+```python
+required_apps = ["gaia-family/frappe_espresso"]
+```
+
+Frappe installs the app named after the slash. Write the organization too: before v15.99.0, Frappe looked up a bare app name on GitHub, under the frappe and erpnext organizations only, so `"frappe_espresso"` alone fails to install on those releases.
+
+frappe-espresso adds no DocTypes, so installing it changes nothing on the site. It can also be installed into the bench's virtualenv as a plain Python package, without installing it as an app:
+
+```bash
+./env/bin/pip install "frappe_espresso @ git+https://github.com/gaia-family/frappe_espresso@v0.1.1"
 ```
 
 ## Usage
@@ -92,7 +107,7 @@ pip install -e ".[dev]"
 
 ```bash
 ruff check . && ruff format --check . && mypy
-semgrep --metrics=off --test --config src/frappe_espresso/semgrep semgrep_tests
+semgrep --metrics=off --test --config frappe_espresso/semgrep semgrep_tests
 python scripts/check_semgrep_exclusions.py
 ```
 
