@@ -27,16 +27,14 @@ Status: beta. Releases follow semantic versioning. Until 1.0, a minor release ca
 
 ## Install
 
-There are two ways to install it. Installing it as a Frappe app gives you everything. Installing it as a Python package gives you everything except the type exporter's hook.
-
-### As a Frappe app
-
-From your bench's folder:
+frappe-espresso is a Frappe app. From your bench's folder:
 
 ```bash
-bench get-app https://github.com/gaia-family/frappe_espresso
+bench get-app https://github.com/gaia-family/frappe_espresso --branch v0.2.0
 bench --site example.localhost install-app frappe_espresso
 ```
+
+Leave out `--branch` for the latest code on main.
 
 An app that uses it lists it in its `hooks.py`, so installing that app installs frappe-espresso first:
 
@@ -47,17 +45,6 @@ required_apps = ["gaia-family/frappe_espresso"]
 Frappe installs the app named after the slash. Write the organization too: before v15.99.0, Frappe looked up a bare app name on GitHub, under the frappe and erpnext organizations only, so `"frappe_espresso"` alone fails to install on those releases.
 
 frappe-espresso adds no DocTypes, so installing it changes nothing on the site's data.
-
-### As a Python package
-
-List it in your app's `pyproject.toml`, and bench installs it into the bench's virtualenv along with your app:
-
-```toml
-[project]
-dependencies = ["frappe_espresso"]
-```
-
-Don't list it in `required_apps` then: Frappe would look for it in the bench's apps and fail to install your app. The document helpers, `sendmail` and the Semgrep rules work the same. The type exporter doesn't run on its own, since only an installed app's `hooks.py` registers it; you can call `frappe_espresso.types_exporter.doctype_on_update` from a DocType `on_update` hook in your own app instead.
 
 ## Usage
 
