@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import textwrap
 import tokenize
-from typing import Any
+from typing import Any, Final
 
 import click
 import frappe
@@ -26,6 +26,8 @@ import structlog
 from frappe_espresso.field_types import NON_NULLABLE_TYPES, TYPES_DICT
 
 logger = structlog.get_logger(__name__)
+# The hook an app sets to True in its hooks.py to have the types of its DocTypes exported.
+EXPORT_TYPES_HOOK: Final = "espresso_export_types"
 field_template = "{field}: {type}"
 
 type_code_block_template = """# begin: auto-generated types
@@ -400,3 +402,20 @@ def doctype_on_update(doc: Any, method: str | None = None) -> None:
     if command_ctx and command_ctx.command.name == "migrate":
         return
     TypeExporter(doc).export_types()
+
+
+def export_types_if_enabled(doc: Any, method: str | None = None) -> None:
+    """Exports the types of a saved DocType whose app sets `espresso_export_types = True`.
+
+    frappe_espresso's hooks.py runs this each time any DocType is saved.
+    """
+    if _app_exports_types(doc):
+        doctype_on_update(doc, method)
+
+
+def _app_exports_types(doc: Any) -> bool:
+    # A custom DocType has no controller of its own to write to.
+    if doc.custom:
+        return False
+    app = frappe.local.module_app.get(frappe.scrub(doc.module))
+    return bool(app) and any(frappe.get_hooks(EXPORT_TYPES_HOOK, app_name=app))
