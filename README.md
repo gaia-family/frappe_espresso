@@ -9,7 +9,7 @@ Tested with the first and latest releases of Frappe 15 (v15.0.0 and v15.128.0, o
 Install it as a Frappe app, from your bench's folder:
 
 ```bash
-bench get-app https://github.com/gaia-family/frappe-espresso
+bench get-app https://github.com/gaia-family/frappe_espresso
 bench --site example.localhost install-app frappe_espresso
 ```
 
@@ -24,7 +24,7 @@ Frappe installs the app named after the slash. Write the organization too: befor
 frappe-espresso adds no DocTypes, so installing it changes nothing on the site. It can also be installed into the bench's virtualenv as a plain Python package, without installing it as an app:
 
 ```bash
-./env/bin/pip install "frappe_espresso @ git+https://github.com/gaia-family/frappe-espresso@v0.1.1"
+./env/bin/pip install "frappe_espresso @ git+https://github.com/gaia-family/frappe_espresso@v0.1.1"
 ```
 
 ## Usage

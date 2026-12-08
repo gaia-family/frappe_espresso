@@ -33,7 +33,7 @@ dev = [
 ]
 
 [project.urls]
-Source = "https://github.com/gaia-family/frappe-espresso"
+Source = "https://github.com/gaia-family/frappe_espresso"
 
 [tool.flit.module]
 name = "frappe_espresso"
