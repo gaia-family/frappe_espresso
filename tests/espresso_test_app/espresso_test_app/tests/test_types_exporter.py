@@ -209,6 +209,20 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
             type_exporter.controller_path.read_text(), read_expected("expected_base_doctype_controller.py")
         )
 
+    def test_saving_a_doctype_exports_the_types_through_the_apps_hook(self) -> None:
+        # The test app registers the exporter in hooks.py as the README says, so a plain save
+        # runs it through Frappe's own hook lookup.
+        type_exporter = TypeExporter(self.doctype)
+        type_exporter.controller_path.write_text(
+            type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")
+        )
+
+        frappe.get_doc("DocType", self.doctype.name).save()
+
+        self.assertEqual(
+            type_exporter.controller_path.read_text(), read_expected("expected_base_doctype_controller.py")
+        )
+
     def test_child_table_field_is_a_list_of_the_child_class(self) -> None:
         type_exporter = TypeExporter(self.parent)
         type_exporter.export_types()

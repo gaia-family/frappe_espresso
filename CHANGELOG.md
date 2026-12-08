@@ -27,6 +27,7 @@
 
 ### Documentation
 
+- The README's type exporter setup works. It registered `frappe_espresso.types_exporter.doctype_on_update` in `hooks.py`, which Frappe refuses with `AppNotInstalledError` when a DocType is saved, because it only runs hooks from installed Frappe apps. The README now shows a one-line function in your own app that calls the exporter, registered in `hooks.py` instead.
 - The README explains `sendmail`'s read tracking: which emails carry the pixel, that its URL isn't signed, and how it relates to Frappe's own tracking pixel and `email_read_tracker_url`.
 - The README explains which helpers check permissions. Skipping the check by default in `get_doc`, `get_doc_or_none`, `get_cached_doc` and `get_last_doc` is intended: it matches `frappe.get_doc`, `frappe.get_cached_doc` and `frappe.get_last_doc`. Earlier releases listed it as a known issue.
 

@@ -113,15 +113,29 @@ python scripts/check_semgrep_exclusions.py
 
 ## Type exporter
 
-`frappe_espresso.types_exporter` writes a typed block into a DocType's controller each time the DocType is saved: a type for every field, an Enum for each Select field (in a `<doctype>_types.py` file next to the controller), and the `_doctype` attribute the document helpers need. To use it, register the hook and turn off Frappe's own type export in your app's `hooks.py`:
+`frappe_espresso.types_exporter` writes a typed block into a DocType's controller each time the DocType is saved: a type for every field, an Enum for each Select field (in a `<doctype>_types.py` file next to the controller), and the `_doctype` attribute the document helpers need.
+
+Frappe only runs hooks from installed Frappe apps, and this package isn't one, so call the exporter from a function in your own app. For example, in `your_app/doc_events.py`:
+
+```python
+from typing import Any
+
+from frappe_espresso.types_exporter import doctype_on_update as export_doctype_types
+
+
+def doctype_on_update(doc: Any, method: str | None = None) -> None:
+    export_doctype_types(doc, method)
+```
+
+Then register that function in your app's `hooks.py`:
 
 ```python
 doc_events = {
-    "DocType": {"on_update": "frappe_espresso.types_exporter.doctype_on_update"},
+    "DocType": {"on_update": "your_app.doc_events.doctype_on_update"},
 }
-
-export_python_type_annotations = False
 ```
+
+If your `hooks.py` sets `export_python_type_annotations = True`, remove it or set it to `False`. That setting turns on Frappe's own type export, which writes the same `# begin: auto-generated types` block in the controller, so the two exporters would overwrite each other. Apps made with `bench new-app` leave it off.
 
 The exporter skips `bench migrate`. It formats the files it writes with ruff when ruff is installed in the bench's environment, and logs a warning otherwise.
 
