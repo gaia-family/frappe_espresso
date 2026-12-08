@@ -144,7 +144,7 @@ jobs:
           else
             bench new-site --db-root-password root --admin-password admin test.localhost
           fi
-          # The test app lists frappe_espresso in required_apps, so Frappe installs it first.
+          # The test app lists gaia-family/frappe_espresso in required_apps, so Frappe installs it first.
           bench --site test.localhost install-app espresso_test_app
           bench --site test.localhost list-apps | grep frappe_espresso
           bench --site test.localhost set-config allow_tests true

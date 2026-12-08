@@ -6,7 +6,7 @@ from frappe.tests.utils import FrappeTestCase
 
 class TestApp(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
     def test_frappe_espresso_is_installed_on_the_site(self) -> None:
-        # The test app lists frappe_espresso in required_apps, as apps that use it should, so
+        # The test app lists gaia-family/frappe_espresso in required_apps, as apps that use it should, so
         # installing the test app on a new site installs frappe_espresso first.
         self.assertIn("frappe_espresso", frappe.get_installed_apps())
 

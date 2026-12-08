@@ -16,8 +16,10 @@ bench --site example.localhost install-app frappe_espresso
 An app that uses it lists it in its `hooks.py`, so installing that app installs frappe-espresso first:
 
 ```python
-required_apps = ["frappe_espresso"]
+required_apps = ["gaia-family/frappe_espresso"]
 ```
+
+Frappe installs the app named after the slash. Write the organization too: before v15.99.0, Frappe looked up a bare app name on GitHub, under the frappe and erpnext organizations only, so `"frappe_espresso"` alone fails to install on those releases.
 
 frappe-espresso adds no DocTypes, so installing it changes nothing on the site. It can also be installed into the bench's virtualenv as a plain Python package, without installing it as an app:
 
