@@ -5,6 +5,7 @@ Typed helpers for [Frappe](https://frappeframework.com) apps. Load, create and q
 ```python
 def days_until(day: datetime.date) -> int: ...
 
+
 # With Frappe, the document is untyped, so nothing checks its fields.
 note = frappe.get_doc("Note", "NOTE-0001")
 days_until(note.title)  # fails only when it runs
