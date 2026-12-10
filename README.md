@@ -125,7 +125,7 @@ frappe-espresso registers the DocType hook itself, so it runs for every DocType 
 
 If your `hooks.py` sets `export_python_type_annotations = True`, remove it or set it to `False`. That setting turns on Frappe's own type export, which writes the same `# begin: auto-generated types` block in the controller, so the two exporters would overwrite each other. Apps made with `bench new-app` leave it off.
 
-Each Select option becomes an Enum member whose value is the option as written. The member's name is the option without spaces or punctuation, with numbers spelled out: `Option 1` becomes `OptionOne`. A name that would start with a digit gets a leading underscore (`1st` becomes `_1st`), a Python keyword gets a trailing one (`None_`), and an option with nothing left is named `Option`. Options whose names come out the same are numbered: `In Progress` and `In-Progress` become `InProgress` and `InProgress2`. The empty option of a Select field that isn't required is `_Empty`.
+Each Select option becomes an Enum member whose value is the option as written. The member's name is the option without spaces or punctuation, with numbers spelled out: `Option 1` becomes `OptionOne`. A name that would start with a digit gets a leading underscore (`1st` becomes `_1st`), a Python keyword gets a trailing one (`None_`), and an option with nothing left is named `Option`. Options whose names come out the same are numbered, and the last one keeps the plain name: `In Progress` and `In-Progress` become `InProgress2` and `InProgress`. The empty option of a Select field that isn't required is `_Empty`.
 
 If the exporter can't write valid code, it shows an alert, logs a warning and leaves the controller and the Enum file as they were. The DocType still saves.
 

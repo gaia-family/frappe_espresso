@@ -349,21 +349,25 @@ class TypeExporter:
             field.options = ""
 
         raw_options = [option.strip() for option in field.options.split("\n")]  # nosemgrep
-        options: dict[str, str] = {}
+        values: list[str] = []
         for option in raw_options:
             # A field that isn't required can be empty, so the empty option is a member, `_Empty`.
             if option == "" and field.reqd:
                 continue
             # A repeated option would be an alias of the first member, not a member of its own.
-            if option in options.values():
-                continue
-            name = "_Empty" if option == "" else self._build_select_option_name(option)
-            # Options that only differ in what the name drops ("In Progress", "In-Progress")
-            # are numbered, so each stays a member.
+            if option not in values:
+                values.append(option)
+        # Options that only differ in what the name drops ("In Progress", "In-Progress") are
+        # numbered, so each stays a member. The last keeps the plain name, as when the last one
+        # was the only member.
+        names: dict[str, str] = {}
+        for value in reversed(values):
+            name = "_Empty" if value == "" else self._build_select_option_name(value)
             unique_name, number = name, 2
-            while unique_name in options:
+            while unique_name in names.values():
                 unique_name, number = f"{name}{number}", number + 1
-            options[unique_name] = option
+            names[value] = unique_name
+        options = {names[value]: value for value in values}
         # json.dumps writes a double-quoted string literal Python reads back unchanged.
         members = [f"{name} = {json.dumps(value, ensure_ascii=False)}" for name, value in options.items()]
         return enum_name, select_enum_block_template.format(

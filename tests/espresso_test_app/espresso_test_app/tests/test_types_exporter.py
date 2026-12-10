@@ -308,14 +308,14 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
     def test_select_options_with_no_identifier_characters_are_named_option(self) -> None:
         enum = self.select_enum("-\n😀", reqd=1)
 
-        self.assertEqual({m.name: m.value for m in enum}, {"Option": "-", "Option2": "😀"})
+        self.assertEqual({m.name: m.value for m in enum}, {"Option2": "-", "Option": "😀"})
 
-    def test_select_options_whose_names_collide_are_numbered(self) -> None:
+    def test_select_options_whose_names_collide_are_numbered_and_the_last_keeps_the_name(self) -> None:
         enum = self.select_enum("In Progress\nIn-Progress\nInProgress", reqd=1)
 
         self.assertEqual(
             {m.name: m.value for m in enum},
-            {"InProgress": "In Progress", "InProgress2": "In-Progress", "InProgress3": "InProgress"},
+            {"InProgress3": "In Progress", "InProgress2": "In-Progress", "InProgress": "InProgress"},
         )
 
     def test_repeated_select_options_are_one_member(self) -> None:
