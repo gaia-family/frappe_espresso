@@ -41,6 +41,7 @@
 - The first export into a controller works with an import or class line over several lines, an import below the class, or no imports. The exporter finds where to insert with Python's parser instead of matching lines. The imports block now goes above a `logger = ...` line, not below it.
 - The Communication `sendmail` creates records the email's `cc`, `bcc` and attachments, as Frappe's own email composer does. It left them out before. Only `fname`/`fcontent` attachments are saved on it, as private Files.
 - `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
+- When anything fails once the Communication exists, `sendmail` deletes it. A failure while saving its attachments or timeline links, such as an attachment over the size limit, left it behind before. The delete no longer leaves a copy in Deleted Document, and a failed delete is logged as a warning, not info. On Postgres the delete fails after a database error, but the transaction can then only roll back, so nothing is kept.
 
 ### Documentation
 

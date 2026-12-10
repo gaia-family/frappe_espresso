@@ -78,6 +78,8 @@ espresso.sendmail(
 
 **Why `sender` is required.** Frappe doesn't require a sender: it falls back to the logged-in user who triggered the email. For `sendmail`, that user, or Guest, would be recorded as the Communication's sender, while the email itself goes out from the Email Account's default address, so the record wouldn't match what was sent. When Frappe sends through a Communication instead (the "New Email" dialog, or `make(send_email=True)`), the email goes out under that user's own name and address, exposing a staff member's personal details to the recipient. Requiring an explicit sender rules out both, so a blank or missing `sender` raises `ValueError`.
 
+**When sending fails.** If anything fails once the Communication exists, such as an attachment over the size limit or the send itself, `sendmail` deletes the Communication, with its timeline links and attachment Files, and re-raises the error.
+
 **Read tracking.** When `sendmail` creates a Communication, it passes the template a `tracking_pixel` URL. Your template shows it as an image, for example `{% if tracking_pixel %}<img src="{{ tracking_pixel }}" />{% endif %}`. When the recipient's mail client loads the image, Frappe's `mark_email_as_seen` endpoint marks the Communication as read. Some things to know:
 
 - The pixel is only in emails sent with a `template` that shows it. An email sent with a plain `message`, or with `add_communication=False`, has none.
