@@ -7,7 +7,10 @@ import re
 from typing import Any, Final, Literal, TypedDict, Unpack
 
 import frappe
-from frappe.core.doctype.communication.email import _make as make_communication
+from frappe.core.doctype.communication.email import (
+    _make as make_communication,
+    add_attachments,
+)
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.model.document import Document
 from frappe.utils import get_url
@@ -183,6 +186,9 @@ def sendmail(
 
     `timeline_link_documents` takes a list of documents to which the communication will be linked to, in addition to the reference document.
 
+    If anything fails once the Communication exists, `sendmail` deletes it, with its timeline
+    links and attachment Files, and re-raises.
+
     `sender` is required and must not be blank, although Frappe's own sendmail doesn't require one.
     Frappe falls back to the logged-in user who triggered the email: here that user, or Guest, would
     be recorded as the Communication's sender while the email goes out from the Email Account's
@@ -207,46 +213,56 @@ def sendmail(
         reference_name = reference_document.name
 
     communication = None
-    if add_communication:
-        # Before the Communication is created, so a broken hook leaves nothing behind.
-        tracking_base_url = _tracking_base_url()
-        if communication_content is None:
-            if template:
-                communication_content, _ = get_email_from_template(template, args)
-            else:
-                communication_content = message
-
-        communication = make_communication(
-            doctype=reference_doctype,
-            name=reference_name,
-            content=communication_content,
-            subject=subject,
-            sender=sender,
-            recipients=recipients,
-            cc=cc,
-            bcc=bcc,
-            attachments=attachments,
-            send_email=False,
-        ).get("name")
-
-        # A new dict, so the caller's args are left as they were.
-        args = {**(args or {}), "tracking_pixel": _build_tracking_pixel_url(tracking_base_url, communication)}
-
-        if timeline_link_documents:
-            communication_doc = frappe.get_doc("Communication", communication)  # nosemgrep
-            for doc in timeline_link_documents:
-                communication_doc.append(
-                    "timeline_links",
-                    {
-                        "link_doctype": doc.doctype,
-                        "link_name": doc.name,
-                    },
-                )
-
-            communication_doc.save(ignore_permissions=True)
-
     try:
-        queue = frappe.sendmail(  # nosemgrep
+        if add_communication:
+            # Before the Communication is created, so a broken hook leaves nothing behind.
+            tracking_base_url = _tracking_base_url()
+            if communication_content is None:
+                if template:
+                    communication_content, _ = get_email_from_template(template, args)
+                else:
+                    communication_content = message
+
+            communication = make_communication(
+                doctype=reference_doctype,
+                name=reference_name,
+                content=communication_content,
+                subject=subject,
+                sender=sender,
+                recipients=recipients,
+                cc=cc,
+                bcc=bcc,
+                send_email=False,
+            ).get("name")
+
+            # Added here rather than by make_communication, so that the Communication is
+            # deleted when one fails, such as an attachment over the size limit.
+            if attachments:
+                frappe.db.set_value(  # nosemgrep
+                    "Communication", communication, "has_attachment", 1, update_modified=False
+                )
+                add_attachments(communication, attachments)
+
+            # A new dict, so the caller's args are left as they were.
+            args = {
+                **(args or {}),
+                "tracking_pixel": _build_tracking_pixel_url(tracking_base_url, communication),
+            }
+
+            if timeline_link_documents:
+                communication_doc = frappe.get_doc("Communication", communication)  # nosemgrep
+                for doc in timeline_link_documents:
+                    communication_doc.append(
+                        "timeline_links",
+                        {
+                            "link_doctype": doc.doctype,
+                            "link_name": doc.name,
+                        },
+                    )
+
+                communication_doc.save(ignore_permissions=True)
+
+        return frappe.sendmail(  # nosemgrep
             recipients=recipients,
             subject=subject,
             message=message,
@@ -265,16 +281,19 @@ def sendmail(
             communication=communication,
             **kwargs,
         )
-        return queue
 
-    except Exception as e:
-        # TODO: We need to revisit this and figure out a better way to handle this.
-        # Ideally the transactions should rollback when frappe.sendmail fails and the communication should be deleted automatically.
-        # But for now, we're just deleting the communication manually.
+    except Exception:
         if communication:
             try:
-                frappe.delete_doc("Communication", communication, ignore_permissions=True, force=True)
+                frappe.delete_doc(
+                    "Communication",
+                    communication,
+                    ignore_permissions=True,
+                    force=True,
+                    delete_permanently=True,
+                )
             except Exception:
-                logger.info("Failed to delete communication in espresso.sendmail", exc_info=True)
+                # Such as on Postgres after a database error, when the transaction can only roll back.
+                logger.warning("sendmail could not delete the Communication of a failed email", exc_info=True)
 
-        raise e
+        raise
