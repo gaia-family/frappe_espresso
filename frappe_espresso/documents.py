@@ -10,7 +10,7 @@ T = TypeVar("T", bound=Document)
 
 # The most documents get_list_of_docs loads in one query.
 BATCH_SIZE: Final = 1000
-# frappe.get_list options that change what each row holds. Documents are loaded by each row's name.
+# frappe.get_list options that change what each row holds.
 ROW_SHAPE_OPTIONS: Final = frozenset({"fields", "as_list", "pluck", "run"})
 
 
@@ -178,8 +178,7 @@ def get_list_of_docs(
         limit_page_length: Number of records to fetch
         limit_start: Starting index
         **kwargs: Additional arguments passed to frappe.get_list, except `fields`, `as_list`,
-            `pluck` and `run`, which raise TypeError: the documents are found by name, so the
-            query must return rows with a `name`.
+            `pluck` and `run`, which raise TypeError.
 
     Returns:
         List of document objects
@@ -199,8 +198,7 @@ def get_list_of_docs(
 
     if refused := sorted(ROW_SHAPE_OPTIONS & kwargs.keys()):
         raise TypeError(
-            f"get_list_of_docs doesn't take {', '.join(refused)}: it loads whole documents by name, "
-            "so the query must return rows with a name."
+            f"get_list_of_docs doesn't take {', '.join(refused)}: it loads documents by each row's name."
         )
 
     rows = frappe.get_list(
