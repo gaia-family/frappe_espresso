@@ -35,11 +35,13 @@ Each helper takes a DocType's controller class rather than the DocType's name, a
 import frappe_espresso as espresso
 
 from my_app.my_module.doctype.note.note import Note
+from my_app.my_module.doctype.settings.settings import Settings
 
 note = espresso.get_doc(Note, "NOTE-0001")  # typed as Note
 note = espresso.get_doc(Note, {"title": "Hello"})  # by filters
 maybe = espresso.get_doc_or_none(Note, "NOTE-0001")  # None if it doesn't exist
 cached = espresso.get_cached_doc(Note, "NOTE-0001")
+settings = espresso.get_doc(Settings)  # a Single, like frappe.get_single
 draft = espresso.new_doc(Note)  # unsaved
 latest = espresso.get_last_doc(Note, filters={"status": "Open"})  # most recently created
 open_notes = espresso.get_list_of_docs(Note, filters={"status": "Open"})  # full documents
@@ -125,7 +127,7 @@ To turn it on for your app's DocTypes, install frappe-espresso as an app and set
 espresso_export_types = True
 ```
 
-frappe-espresso registers the DocType hook itself, so it runs for every DocType saved on the site, and exports the types only for DocTypes whose app sets `espresso_export_types`. It skips custom DocTypes, which have no controller file.
+frappe-espresso registers the DocType hook itself, so it runs for every DocType saved on the site, and exports the types only for DocTypes whose app sets `espresso_export_types`. It skips custom DocTypes, which have no controller file. When an app replaces a controller through `override_doctype_class`, the types still go into the DocType's own controller.
 
 If your `hooks.py` sets `export_python_type_annotations = True`, remove it or set it to `False`. That setting turns on Frappe's own type export, which writes the same `# begin: auto-generated types` block in the controller, so the two exporters would overwrite each other. Apps made with `bench new-app` leave it off.
 

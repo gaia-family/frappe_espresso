@@ -46,6 +46,9 @@ def get_doc(
     if not isinstance(ignore_permissions, bool):
         raise TypeError("ignore_permissions must be a boolean")
 
+    if name is None:
+        # A Single, loaded by name as frappe.get_single does. With None, its name can stay unset.
+        name = doctype_class._doctype
     # Load first, then check, as Frappe's own APIs do: a missing document raises
     # DoesNotExistError whether or not the user may read it.
     doc = frappe.get_doc(doctype_class._doctype, name, *args, **kwargs)
@@ -111,6 +114,8 @@ def get_cached_doc(doctype_class: type[T], name: str | None = None, *args: Any, 
     if not isinstance(ignore_permissions, bool):
         raise TypeError("ignore_permissions must be a boolean")
 
+    if name is None:
+        name = doctype_class._doctype
     doc = frappe.get_cached_doc(doctype_class._doctype, name, *args, **kwargs)
     if not ignore_permissions:
         doc.check_permission("read")

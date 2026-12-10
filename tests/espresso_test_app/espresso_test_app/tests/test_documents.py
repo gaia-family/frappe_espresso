@@ -24,6 +24,9 @@ from espresso_test_app.espresso_test_app.doctype.espresso_test_order.espresso_te
 from espresso_test_app.espresso_test_app.doctype.espresso_test_order_item.espresso_test_order_item import (
     EspressoTestOrderItem,
 )
+from espresso_test_app.espresso_test_app.doctype.espresso_test_settings.espresso_test_settings import (
+    EspressoTestSettings,
+)
 from espresso_test_app.espresso_test_app.doctype.espresso_test_virtual_note.espresso_test_virtual_note import (
     EspressoTestVirtualNote,
 )
@@ -438,6 +441,46 @@ class TestDocumentHelpers(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         self.assertEqual(
             espresso.get_cached_doc(EspressoTestNote, note.name, ignore_permissions=False).name, note.name
         )
+
+
+class TestSingles(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    def setUp(self) -> None:
+        # Values written only with set_single_value, so tabSingles has no "name" row.
+        frappe.db.delete("Singles", {"doctype": EspressoTestSettings._doctype})
+        frappe.db.set_single_value(EspressoTestSettings._doctype, "greeting", "Hello")
+        frappe.clear_document_cache(EspressoTestSettings._doctype, EspressoTestSettings._doctype)
+        self.addCleanup(
+            frappe.clear_document_cache, EspressoTestSettings._doctype, EspressoTestSettings._doctype
+        )
+
+    def test_single_is_loaded_with_its_name(self) -> None:
+        for load in (espresso.get_doc, espresso.get_doc_or_none, espresso.get_cached_doc):
+            with self.subTest(load=load.__name__):
+                settings = load(EspressoTestSettings)
+
+                self.assertIsInstance(settings, EspressoTestSettings)
+                assert settings is not None
+                self.assertEqual(settings.name, EspressoTestSettings._doctype)
+                self.assertEqual(settings.greeting, "Hello")
+
+    def test_db_set_on_a_loaded_single_writes_to_the_database(self) -> None:
+        espresso.get_doc(EspressoTestSettings).db_set("greeting", "Changed")
+
+        self.assertEqual(frappe.db.get_single_value(EspressoTestSettings._doctype, "greeting"), "Changed")
+
+    def test_ignore_permissions_false_checks_a_single(self) -> None:
+        self.assertEqual(espresso.get_doc(EspressoTestSettings, ignore_permissions=False).greeting, "Hello")
+        frappe.set_user("Guest")
+        try:
+            for load in (espresso.get_doc, espresso.get_doc_or_none, espresso.get_cached_doc):
+                with self.subTest(load=load.__name__), self.assertRaises(frappe.PermissionError):
+                    load(EspressoTestSettings, ignore_permissions=False)
+        finally:
+            frappe.set_user("Administrator")
+
+    def test_other_doctypes_still_need_a_name(self) -> None:
+        with self.assertRaises(frappe.DoesNotExistError):
+            espresso.get_doc(EspressoTestNote)
 
 
 class TestGetListOfDocsLoading(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
