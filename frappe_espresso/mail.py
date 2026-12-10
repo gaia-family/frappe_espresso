@@ -216,9 +216,11 @@ def sendmail(
     outer_watchers = frappe.db.after_rollback
     watchers = CallbackManager()
     frappe.db.after_rollback = watchers
-    # Frappe can commit during the send, when it sends each recipient's email separately.
-    committed: list[bool] = []
-    frappe.db.before_commit.add(lambda: committed.append(True))
+    # The transaction can end during the send: Frappe commits when it sends each recipient's
+    # email separately, and a hook could roll back. Either ends the savepoint too.
+    ended: list[str] = []
+    frappe.db.before_commit.add(lambda: ended.append("commit"))
+    frappe.db.before_rollback.add(lambda: ended.append("rollback"))
     save_point = f"espresso_sendmail_{frappe.generate_hash(length=10)}"
     frappe.db.savepoint(save_point)
     try:
@@ -284,9 +286,9 @@ def sendmail(
             **kwargs,
         )
     except Exception:
-        if committed:
+        if "commit" in ended:
             logger.warning("sendmail failed after Frappe committed its Communication")
-        else:
+        elif not ended:
             try:
                 frappe.db.rollback(save_point=save_point)
             except Exception:
@@ -297,11 +299,14 @@ def sendmail(
         raise
     finally:
         frappe.db.after_rollback = outer_watchers
-        if committed:
+        # Finish what the commit or rollback would have done to the caller's watchers.
+        if "commit" in ended:
             outer_watchers.reset()
+        elif ended:
+            outer_watchers.run()
         else:
             outer_watchers.add(watchers.run)
 
-    if not committed:
+    if not ended:
         frappe.db.release_savepoint(save_point)
     return queue

@@ -1,6 +1,6 @@
 """Tests for frappe_espresso.mail."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 import inspect
 import os
@@ -582,9 +582,8 @@ class TestSendmailFailure(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         frappe.db.rollback()
         self.assertFalse(os.path.exists(self.file_path))
 
-    def send_with_a_commit(self, error: Exception | None = None) -> None:
-        """Send with a commit inside frappe.sendmail, as Frappe can when it sends each recipient's
-        email separately, after the caller saved a File."""
+    def send_ending_the_transaction(self, end: Callable[[], None], error: Exception | None = None) -> None:
+        """Send with `end` (a commit or a rollback) inside frappe.sendmail, after the caller saved a File."""
         caller_file = frappe.new_doc("File")
         caller_file.file_name = f"{frappe.generate_hash(length=12)}.txt"
         caller_file.content = caller_file.file_name
@@ -593,12 +592,12 @@ class TestSendmailFailure(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         self.caller_file_path = frappe.get_site_path("private", "files", caller_file.file_name)
         self.addCleanup(self.delete_committed, caller_file.name)
 
-        def commit_then_fail(*args: Any, **kwargs: Any) -> None:
-            frappe.db.commit()  # nosemgrep
+        def end_then_fail(*args: Any, **kwargs: Any) -> None:
+            end()
             if error:
                 raise error
 
-        with patch("frappe.sendmail", commit_then_fail):
+        with patch("frappe.sendmail", end_then_fail):
             self.send()
 
     def delete_committed(self, caller_file: str) -> None:
@@ -616,17 +615,39 @@ class TestSendmailFailure(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         self.assertTrue(os.path.exists(self.caller_file_path))
 
     def test_a_commit_during_the_send_keeps_what_it_committed(self) -> None:
-        self.send_with_a_commit()
+        # As Frappe does when it sends each recipient's email separately.
+        self.send_ending_the_transaction(frappe.db.commit)
 
         self.assert_a_rollback_keeps_what_was_committed()
 
     @patch.object(mail, "logger")
     def test_a_failure_after_a_commit_during_the_send_is_logged(self, logger: Mock) -> None:
         with self.assertRaisesRegex(frappe.ValidationError, "Sending failed"):
-            self.send_with_a_commit(frappe.ValidationError("Sending failed"))
+            self.send_ending_the_transaction(frappe.db.commit, frappe.ValidationError("Sending failed"))
 
         logger.warning.assert_called_once_with("sendmail failed after Frappe committed its Communication")
         self.assert_a_rollback_keeps_what_was_committed()
+
+    def assert_the_rollback_removed_everything(self) -> None:
+        self.assertIsNone(self.communication_name())
+        self.assertFalse(os.path.exists(self.file_path))
+        self.assertFalse(os.path.exists(self.caller_file_path))
+
+    @patch.object(mail, "logger")
+    def test_a_rollback_during_the_send_is_finished_like_any_rollback(self, logger: Mock) -> None:
+        # As a hook on the Communication could do.
+        self.send_ending_the_transaction(frappe.db.rollback)
+
+        self.assert_the_rollback_removed_everything()
+        logger.warning.assert_not_called()
+
+    @patch.object(mail, "logger")
+    def test_a_failure_after_a_rollback_during_the_send_is_raised(self, logger: Mock) -> None:
+        with self.assertRaisesRegex(frappe.ValidationError, "Sending failed"):
+            self.send_ending_the_transaction(frappe.db.rollback, frappe.ValidationError("Sending failed"))
+
+        self.assert_the_rollback_removed_everything()
+        logger.warning.assert_not_called()
 
 
 class TestSendmailOptions(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
