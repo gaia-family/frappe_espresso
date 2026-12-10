@@ -25,6 +25,10 @@
 - `get_list_of_docs` and `get_single_doc` no longer take `fields`, and raise `TypeError` for `fields`, `as_list`, `pluck` and `run`. Both load whole documents by name, so `fields` never changed the result, and a query without `name` in its rows failed with a misleading "None not found" or an `AttributeError`. The options after `filters` are now keyword-only. Remove `fields=` from existing calls.
 - `get_list_of_docs` loads the listed documents together, instead of with one `frappe.get_doc` call each. For every 1,000 documents (`BATCH_SIZE`) it runs one query for the documents and one per child table, so the number of queries no longer grows with each document. The documents are built as `frappe.get_doc` builds them, in the listed order. Virtual DocTypes are still loaded one at a time by their controller.
 
+### Removed
+
+- `set_tracking_base_url`. It set the tracking pixel's base URL for the whole process, so on a bench whose sites have different apps, one site's app could set it for every site the same worker served. Name a function in your app's `hooks.py` instead: `espresso_tracking_base_url = "my_app.mail.tracking_base_url"`. It's looked up for each site.
+
 ### Fixed
 
 - The type exporter handles DocType names with hyphens, such as "Pre-Check". It looked for the controller class with only the spaces removed, so it silently wrote no field types. A Select field with a generic name, such as `status`, got an Enum name with a hyphen in it, so the export failed.

@@ -79,7 +79,7 @@ espresso.sendmail(
 **Read tracking.** When `sendmail` creates a Communication, it passes the template a `tracking_pixel` URL. Your template shows it as an image, for example `{% if tracking_pixel %}<img src="{{ tracking_pixel }}" />{% endif %}`. When the recipient's mail client loads the image, Frappe's `mark_email_as_seen` endpoint marks the Communication as read. Some things to know:
 
 - The pixel is only in emails sent with a `template` that shows it. An email sent with a plain `message`, or with `add_communication=False`, has none.
-- The URL points at Frappe's site URL. To use another base URL, call `espresso.set_tracking_base_url(lambda: "https://example.com")` once at startup.
+- The URL points at Frappe's site URL. To use another base URL, such as `https://example.com`, name a function that returns it in your app's `hooks.py`: `espresso_tracking_base_url = "my_app.mail.tracking_base_url"`. It's looked up for the site sending the email and called for each email, so on a bench whose sites have different apps, each site uses its own. If several installed apps set it, the one installed last wins.
 - The URL isn't signed: anyone who knows a Communication's name could mark it as read. Frappe's own pixel works the same way.
 - Frappe has its own pixel for the same endpoint. It's added when the sending Email Account has "Track Email Status" on, and only where the email has Frappe's standard footer. If both are in one email, both mark the same Communication, which is harmless.
 - Frappe's `email_read_tracker_url` option is something else. It points the pixel at your own endpoint, with signed parameters, and doesn't mark the Communication.
