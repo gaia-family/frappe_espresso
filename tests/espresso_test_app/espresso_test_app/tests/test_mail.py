@@ -121,6 +121,20 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         self.assertIn(f"{PIXEL_PATH}{communication}", kwargs["args"]["tracking_pixel"])
 
     @patch("frappe.sendmail")
+    def test_communication_records_cc_and_bcc(self, mock_sendmail: Mock) -> None:
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            reference_document=self.note,
+            cc=["cc1@example.com", "cc2@example.com"],
+            bcc=["bcc@example.com"],
+        )
+
+        communication_doc = frappe.get_doc("Communication", self.communication_name())
+        self.assertEqual(communication_doc.cc, "cc1@example.com, cc2@example.com")
+        self.assertEqual(communication_doc.bcc, "bcc@example.com")
+
+    @patch("frappe.sendmail")
     @patch("frappe_espresso.mail.make_communication")
     def test_sendmail_without_communication(self, mock_make_communication: Mock, mock_sendmail: Mock) -> None:
         espresso.sendmail(

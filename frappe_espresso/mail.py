@@ -225,6 +225,8 @@ def sendmail(
             subject=subject,
             sender=sender,
             recipients=recipients,
+            cc=cc,
+            bcc=bcc,
             send_email=False,
         ).get("name")
 
