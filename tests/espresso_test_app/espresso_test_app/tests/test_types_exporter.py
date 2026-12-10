@@ -405,8 +405,7 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
             type_exporter.controller_path.write_text(original)
 
     def export_into_controller(self, controller: str) -> dict[str, Any]:
-        """Writes this controller code, exports the types into it as a first export, and runs
-        the result. Returns the names it defines."""
+        """Writes this controller code, runs a first export into it, and runs the result."""
         type_exporter = TypeExporter(self.doctype)
         original = type_exporter.controller_path.read_text()
         type_exporter.controller_path.write_text(controller)
@@ -495,32 +494,24 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
 
         self.assert_types_in_class(namespace)
 
-    def test_class_with_its_body_on_the_class_line_is_left_as_it_is(self) -> None:
-        # The types block can't go inside a body written on the class line.
+    def test_controller_the_types_cannot_go_into_is_left_as_it_is(self) -> None:
         type_exporter = TypeExporter(self.doctype)
         original = type_exporter.controller_path.read_text()
-        one_line = (
-            "from frappe.model.document import Document\n\n\nclass TypesExporterTestDocType(Document): pass\n"
-        )
-        type_exporter.controller_path.write_text(one_line)
+        controllers = {
+            "doesn't parse": "class TypesExporterTestDocType(Document)\n\tpass\n",
+            # The types block can't go inside a body written on the class line.
+            "body on the class line": "class TypesExporterTestDocType(Document): pass\n",
+        }
         try:
-            with self.assertRaisesRegex(Exception, "Failed to generate valid code"):
-                TypeExporter(self.doctype).export_types()
+            for case, controller in controllers.items():
+                with self.subTest(case):
+                    controller = "from frappe.model.document import Document\n\n\n" + controller
+                    type_exporter.controller_path.write_text(controller)
 
-            self.assertEqual(type_exporter.controller_path.read_text(), one_line)
-        finally:
-            type_exporter.controller_path.write_text(original)
+                    with self.assertRaisesRegex(Exception, "Failed to generate valid code"):
+                        TypeExporter(self.doctype).export_types()
 
-    def test_controller_that_does_not_parse_is_left_as_it_is(self) -> None:
-        type_exporter = TypeExporter(self.doctype)
-        original = type_exporter.controller_path.read_text()
-        broken = "from frappe.model.document import Document\n\n\nclass TypesExporterTestDocType(Document)\n\tpass\n"
-        type_exporter.controller_path.write_text(broken)
-        try:
-            with self.assertRaisesRegex(Exception, "Failed to generate valid code"):
-                TypeExporter(self.doctype).export_types()
-
-            self.assertEqual(type_exporter.controller_path.read_text(), broken)
+                    self.assertEqual(type_exporter.controller_path.read_text(), controller)
         finally:
             type_exporter.controller_path.write_text(original)
 

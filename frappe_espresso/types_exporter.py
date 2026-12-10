@@ -175,7 +175,7 @@ class TypeExporter:
         elif (imports_end := _imports_end(code, class_name)) is not None:
             if imports_end:
                 code = code[:imports_end] + "\n\n" + new_global_imports_code + code[imports_end:]
-            else:  # Nothing above: the code starts with the class, so the block goes on its own lines.
+            else:  # At the top of the file.
                 code = new_global_imports_code + "\n\n\n" + code
 
         if self._validate_code(code):
@@ -410,7 +410,7 @@ class TypeExporter:
 
 
 def _line_offset(code: str, line: int) -> int:
-    """The offset in `code` where 1-based `line` starts, or where the code ends after its last line."""
+    """The offset in `code` where 1-based `line` starts."""
     return sum(len(text) for text in code.splitlines(keepends=True)[: line - 1])
 
 
@@ -418,6 +418,13 @@ def _line_end(code: str, line: int) -> int:
     """The offset where 1-based `line` ends, before its newline."""
     text = code.splitlines(keepends=True)[line - 1]
     return _line_offset(code, line) + len(text.rstrip("\r\n"))
+
+
+def _parse(code: str) -> ast.Module | None:
+    try:
+        return ast.parse(code)
+    except SyntaxError:
+        return None
 
 
 def _find_class(tree: ast.Module, class_name: str) -> ast.ClassDef | None:
@@ -431,11 +438,7 @@ def _class_body_start(code: str, class_name: str) -> int | None:
 
     None when the code doesn't parse or has no such class at its top level.
     """
-    try:
-        tree = ast.parse(code)
-    except SyntaxError:
-        return None
-    if not (class_def := _find_class(tree, class_name)):
+    if not (tree := _parse(code)) or not (class_def := _find_class(tree, class_name)):
         return None
     # The header ends at the first colon outside brackets, from the `class` keyword on.
     depth = 0
@@ -452,15 +455,9 @@ def _class_body_start(code: str, class_name: str) -> int | None:
 
 
 def _imports_end(code: str, class_name: str) -> int | None:
-    """The offset where the global imports go: the end of the last top-level import above the
-    controller's class, or of the module docstring when there is no import, or 0.
-
-    Imports below the class are left out, since the class uses what's imported here.
-    None when the code doesn't parse.
-    """
-    try:
-        tree = ast.parse(code)
-    except SyntaxError:
+    """The end of the last top-level import above the class (the class uses them), else of the
+    module docstring, else 0. None when the code doesn't parse."""
+    if not (tree := _parse(code)):
         return None
     class_def = _find_class(tree, class_name)
     above_class = [node for node in tree.body if not class_def or node.lineno < class_def.lineno]
@@ -468,13 +465,8 @@ def _imports_end(code: str, class_name: str) -> int | None:
     last: ast.stmt
     if imports:
         last = imports[-1]
-    elif (
-        above_class
-        and isinstance(above_class[0], ast.Expr)
-        and isinstance(above_class[0].value, ast.Constant)
-        and isinstance(above_class[0].value.value, str)
-    ):
-        last = above_class[0]
+    elif ast.get_docstring(tree) is not None:
+        last = tree.body[0]
     else:
         return 0
     assert last.end_lineno is not None
