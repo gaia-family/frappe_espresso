@@ -460,12 +460,16 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         bad_name = patch.object(TypeExporter, "_build_select_option_name", return_value="not valid")
         try:
             with bad_name, patch("frappe.msgprint") as msgprint:
-                export_types_if_enabled(doctype)
+                doctype.save()
 
-            msgprint.assert_called_once_with("Failed to export python type hints", alert=True)
+            self.assertTrue(frappe.db.exists("DocField", {"parent": name, "fieldname": "rank"}))
+            msgprint.assert_any_call("Failed to export python type hints", alert=True)
             self.assertEqual(type_exporter.controller_path.read_text(), controller_before)
             self.assertEqual(type_exporter.types_file_path.read_text(), enums_before)
         finally:
+            doctype = frappe.get_doc("DocType", name)
+            doctype.fields = [field for field in doctype.fields if field.fieldname != "rank"]
+            doctype.save()
             type_exporter.controller_path.write_text(controller_before)
             type_exporter.types_file_path.write_text(enums_before)
 
