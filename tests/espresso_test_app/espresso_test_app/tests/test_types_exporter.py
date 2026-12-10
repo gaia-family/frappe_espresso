@@ -404,6 +404,117 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         finally:
             type_exporter.controller_path.write_text(original)
 
+    def export_into_controller(self, controller: str) -> dict[str, Any]:
+        """Writes this controller code, runs a first export into it, and runs the result."""
+        type_exporter = TypeExporter(self.doctype)
+        original = type_exporter.controller_path.read_text()
+        type_exporter.controller_path.write_text(controller)
+        try:
+            TypeExporter(self.doctype).export_types()
+            code = type_exporter.controller_path.read_text()
+        finally:
+            type_exporter.controller_path.write_text(original)
+        namespace: dict[str, Any] = {"__name__": "exported_controller"}
+        exec(code, namespace)
+        return namespace
+
+    def assert_types_in_class(self, namespace: dict[str, Any]) -> None:
+        self.assertEqual(namespace["TypesExporterTestDocType"]._doctype, "Types Exporter Test DocType")
+
+    def test_first_export_after_an_import_on_several_lines(self) -> None:
+        namespace = self.export_into_controller(
+            "import frappe\n"
+            "from frappe.model.document import (\n"
+            "\tDocument,\n"
+            ")\n\n\n"
+            "class TypesExporterTestDocType(Document):\n"
+            "\tpass\n"
+        )
+
+        self.assert_types_in_class(namespace)
+
+    def test_first_export_into_a_class_line_on_several_lines(self) -> None:
+        # The colon inside the brackets doesn't end the class line.
+        namespace = self.export_into_controller(
+            "from frappe.model.document import Document\n\n\n"
+            "class TypesExporterTestDocType(\n"
+            '\t{"base": Document}["base"],\n'
+            "):\n"
+            "\tpass\n"
+        )
+
+        self.assert_types_in_class(namespace)
+
+    def test_first_export_puts_the_imports_above_the_class_when_one_is_below_it(self) -> None:
+        namespace = self.export_into_controller(
+            "from frappe.model.document import Document\n\n\n"
+            "class TypesExporterTestDocType(Document):\n"
+            "\tpass\n\n\n"
+            "from frappe import _\n"
+        )
+
+        self.assert_types_in_class(namespace)
+
+    def test_first_export_into_a_controller_with_no_imports(self) -> None:
+        namespace = self.export_into_controller(
+            'class TypesExporterTestDocType(__import__("frappe.model.document", fromlist=["x"]).Document):\n'
+            "\tpass\n"
+        )
+
+        self.assert_types_in_class(namespace)
+
+    def test_first_export_keeps_the_docstring_of_a_controller_with_no_imports(self) -> None:
+        namespace = self.export_into_controller(
+            '"""Types exporter test."""\n\n\n'
+            'class TypesExporterTestDocType(__import__("frappe.model.document", fromlist=["x"]).Document):\n'
+            "\tpass\n"
+        )
+
+        self.assertEqual(namespace["__doc__"], "Types exporter test.")
+        self.assert_types_in_class(namespace)
+
+    def test_first_export_into_a_controller_with_windows_line_endings(self) -> None:
+        namespace = self.export_into_controller(
+            "from frappe.model.document import (\r\n"
+            "\tDocument,\r\n"
+            ")\r\n\r\n\r\n"
+            "class TypesExporterTestDocType(Document):\r\n"
+            "\tpass\r\n"
+        )
+
+        self.assert_types_in_class(namespace)
+
+    def test_first_export_into_a_decorated_class(self) -> None:
+        namespace = self.export_into_controller(
+            "from frappe.model.document import Document\n\n\n"
+            "@(lambda cls: cls)\n"
+            "class TypesExporterTestDocType(Document):\n"
+            "\tpass\n"
+        )
+
+        self.assert_types_in_class(namespace)
+
+    def test_controller_the_types_cannot_go_into_is_left_as_it_is(self) -> None:
+        type_exporter = TypeExporter(self.doctype)
+        original = type_exporter.controller_path.read_text()
+        controllers = {
+            "doesn't parse": "class TypesExporterTestDocType(Document)\n\tpass\n",
+            # The types block can't go inside a body written on the class line.
+            "body on the class line": "class TypesExporterTestDocType(Document): pass\n",
+        }
+        try:
+            for case, controller in controllers.items():
+                with self.subTest(case):
+                    controller = "from frappe.model.document import Document\n\n\n" + controller
+                    type_exporter.controller_path.write_text(controller)
+
+                    with self.assertRaisesRegex(Exception, "Failed to generate valid code"):
+                        TypeExporter(self.doctype).export_types()
+
+                    self.assertEqual(type_exporter.controller_path.read_text(), controller)
+        finally:
+            type_exporter.controller_path.write_text(original)
+
     def test_doctype_on_update_does_nothing_during_migrate(self) -> None:
         type_exporter = TypeExporter(self.doctype)
         changed = type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")

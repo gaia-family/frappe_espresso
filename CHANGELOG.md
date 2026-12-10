@@ -27,6 +27,7 @@
 - The type exporter writes types for `Geolocation`, `Icon` and `Signature` fields, as `str`. It left these fields out of the generated types before.
 - The type exporter writes a valid Enum for any Select options. Some made the export fail or changed their value: keywords, leading digits, options with no letters or digits, quotes, backslashes, and an empty required Select. Options whose names came out the same, such as `In Progress` and `In-Progress`, kept only the last one; the others are now numbered (`InProgress2`), and the last keeps its name and value.
 - A failed type export no longer fails the DocType save. The exporter shows an alert, logs a warning and leaves the files as they were. Calling `TypeExporter.export_types()` directly raises `TypeExportError`.
+- The first export into a controller works with an import or class line over several lines, an import below the class, or no imports. The exporter finds where to insert with Python's parser instead of matching lines. The imports block now goes above a `logger = ...` line, not below it.
 - The Communication `sendmail` creates records the email's `cc`, `bcc` and attachments, as Frappe's own email composer does. It left them out before. Attachments passed as `fname`/`fcontent` dicts are saved as private Files on the Communication; other kinds are sent but not recorded there.
 - `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
 
