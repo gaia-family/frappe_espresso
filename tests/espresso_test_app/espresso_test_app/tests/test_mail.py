@@ -1,6 +1,8 @@
 """Tests for frappe_espresso.mail."""
 
+import email
 import inspect
+import json
 import re
 from typing import Any, Final
 from unittest.mock import Mock, patch
@@ -442,6 +444,81 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
                     reference_document=self.note,
                 )
             make.assert_not_called()
+
+
+class TestSendmailQueue(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    """Sends through the real `frappe.sendmail`. Emails are muted, so Frappe queues them with a
+    placeholder Email Account (the test site has none) and never sends them."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.muted = frappe.flags.mute_emails
+        frappe.flags.mute_emails = True
+        self.note = make_note()
+
+    def tearDown(self) -> None:
+        frappe.flags.mute_emails = self.muted
+        super().tearDown()
+
+    def send(self, **kwargs: Any) -> Document:
+        espresso.sendmail(
+            recipients="to@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            reference_document=self.note,
+            **kwargs,
+        )
+        return frappe.get_doc(
+            "Email Queue", {"reference_doctype": self.note.doctype, "reference_name": self.note.name}
+        )
+
+    def communication_name(self) -> str:
+        return str(
+            frappe.db.get_value(
+                "Communication", {"reference_doctype": self.note.doctype, "reference_name": self.note.name}
+            )
+        )
+
+    def test_queue_links_the_communication_and_has_every_recipient(self) -> None:
+        queue = self.send(cc=["cc@example.com"], bcc=["bcc@example.com"])
+
+        self.assertEqual(queue.communication, self.communication_name())
+        self.assertEqual(
+            sorted(r.recipient for r in queue.recipients),
+            ["bcc@example.com", "cc@example.com", "to@example.com"],
+        )
+        self.assertEqual(queue.show_as_cc, "cc@example.com")
+
+    def test_template_shows_the_tracking_pixel(self) -> None:
+        queue = self.send(template="espresso_test_email", args={"body": "Hello"})
+
+        pixel = f"{get_url()}{PIXEL_PATH}{self.communication_name()}"
+        self.assertIn(f'<img src="{pixel}"', html_part(queue))
+
+    def test_plain_message_has_no_tracking_pixel(self) -> None:
+        queue = self.send(message="Hello")
+
+        self.assertNotIn(PIXEL_PATH, html_part(queue))
+
+    def test_attachments_reach_the_queue(self) -> None:
+        queue = self.send(attachments=[{"fname": "receipt.txt", "fcontent": b"Paid"}, {"fid": "a-file"}])
+
+        attached = {
+            part.get_filename(): part.get_payload(decode=True)
+            for part in email.message_from_string(queue.message).walk()
+            if part.get_filename()
+        }
+        self.assertEqual(attached, {"receipt.txt": b"Paid"})
+        # Frappe adds File attachments when it sends the email.
+        self.assertEqual(json.loads(queue.attachments), [{"fid": "a-file"}])
+
+
+def html_part(queue: Document) -> str:
+    message = email.message_from_string(queue.message)
+    html = next(part for part in message.walk() if part.get_content_type() == "text/html")
+    payload = html.get_payload(decode=True)
+    assert isinstance(payload, bytes)
+    return payload.decode()
 
 
 # frappe.sendmail parameters that SendmailOptions leaves out on purpose: `sendmail` sets these,
