@@ -14,6 +14,7 @@
 ### Changed
 
 - The `avoid-frappe-get-all` and `avoid-frappe-sendmail` Semgrep rules no longer autofix. Rewriting `frappe.get_all` to `frappe.get_list` adds permission checks, so a background job or Guest request could get fewer rows. Rewriting `frappe.sendmail` to `espresso.sendmail` left the import and the required `sender` out, and kept `reference_doctype` and `reference_name`, which make `espresso.sendmail` raise. The rule messages now say what to change by hand.
+- The type exporter no longer runs ruff on the files it writes. When ruff was installed in the bench's environment, `ruff format` and `ruff check --fix` ran over the whole controller with the app's ruff settings, or ruff's defaults if it had none: they could delete imports, rewrite annotations and turn a tab-indented controller into a space-indented one. It now changes only its two generated blocks and writes the same files on every bench. Where ruff wasn't installed, its output is unchanged.
 - The type exporter only runs in developer mode, or with `frappe.flags.allow_doctype_export` set, and not while Frappe syncs DocTypes from their JSON files, as Frappe's own exporter does. Before, it skipped only `bench migrate`, so `bench install-app` rewrote the controller of every DocType it installed, even outside developer mode.
 - The distribution is named `frappe_espresso`, the name bench gives the app's folder. pip treats `frappe-espresso` and `frappe_espresso` as the same name, so existing requirements still work.
 - The package moved from `src/frappe_espresso` to `frappe_espresso` at the root of the repository, where bench looks for an app's `hooks.py`. The Semgrep rules are now at `frappe_espresso/semgrep`.
@@ -28,6 +29,8 @@
 - The type exporter writes types for `Geolocation`, `Icon` and `Signature` fields, as `str`. It left these fields out of the generated types before.
 - The type exporter writes a valid Enum for any Select options. Some made the export fail or changed their value: keywords, leading digits, options with no letters or digits, quotes, backslashes, and an empty required Select. Options whose names came out the same, such as `In Progress` and `In-Progress`, kept only the last one; the others are now numbered (`InProgress2`), and the last keeps its name and value.
 - A failed type export no longer fails the DocType save. The exporter shows an alert, logs a warning and leaves the files as they were. Calling `TypeExporter.export_types()` directly raises `TypeExportError`.
+- The first export into a controller works with an import or class line over several lines, an import below the class, or no imports. The exporter finds where to insert with Python's parser instead of matching lines. The imports block now goes above a `logger = ...` line, not below it.
+- The Communication `sendmail` creates records the email's `cc`, `bcc` and attachments, as Frappe's own email composer does. It left them out before. Only `fname`/`fcontent` attachments are saved on it, as private Files.
 - `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
 
 ### Documentation
