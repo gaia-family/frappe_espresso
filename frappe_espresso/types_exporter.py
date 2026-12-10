@@ -93,46 +93,6 @@ class TypeExporter:
             raise TypeExportError(f"Failed to generate valid code while exporting types for {self.doctype}")
         self._replace_or_add_code(new_code, new_global_imports_code)
         self._export_enums()
-        self._run_ruff()
-
-    def _run_ruff(self) -> None:
-        """
-        Runs ruff programmatically on the controller file and the types file if it exists.
-        This ensures that the generated code follows the project's code style.
-        """
-        import subprocess
-        import sys
-
-        files_to_check = [str(self.controller_path)]
-        if self.types_file_path.exists():
-            files_to_check.append(str(self.types_file_path))
-
-        # Run ruff format
-        try:
-            command = [sys.executable, "-m", "ruff", "format"] + files_to_check
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-            )
-        except Exception as e:
-            logger.error("Failed to run ruff format", exception=e, exc_info=True)
-
-        # Run ruff linter and apply fixes
-        try:
-            command = [sys.executable, "-m", "ruff", "check", "--fix"] + files_to_check
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-            )
-
-            if result.returncode != 0:
-                logger.warning(
-                    "Ruff encountered issues while formatting", stderr=result.stderr, stdout=result.stdout
-                )
-        except Exception as e:
-            logger.error("Failed to run ruff", exception=e, exc_info=True)
 
     def _export_enums(self) -> None:
         """
