@@ -1,12 +1,13 @@
 """Tests for frappe_espresso.mail."""
 
 import inspect
+import os
 import re
 from typing import Any, Final
 from unittest.mock import Mock, patch
 
 import frappe
-from frappe.email.doctype.email_queue.email_queue import EmailQueue
+from frappe.email.doctype.email_queue.email_queue import EmailQueue, QueueBuilder
 from frappe.model.document import Document
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import get_url
@@ -325,28 +326,6 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         self.assertIn(f"{PIXEL_PATH}{communication}", kwargs["args"]["tracking_pixel"])
 
     @patch("frappe.sendmail")
-    def test_sendmail_error_deletes_communication(self, mock_sendmail: Mock) -> None:
-        mock_sendmail.side_effect = Exception("Email sending failed")
-        file_name = f"{frappe.generate_hash(length=12)}.txt"
-
-        with self.assertRaises(Exception) as context:
-            espresso.sendmail(
-                recipients="test@example.com",
-                sender=TEST_SENDER,
-                subject="Test Subject",
-                message="Test Message",
-                reference_document=self.note,
-                add_communication=True,
-                communication_content="Test Communication Content",
-                attachments=[{"fname": file_name, "fcontent": b"Paid"}],
-            )
-
-        self.assertEqual(str(context.exception), "Email sending failed")
-        self.assertIsNone(self.communication_name())
-        self.assertFalse(frappe.db.exists("File", {"file_name": file_name}))
-        mock_sendmail.assert_called_once()
-
-    @patch("frappe.sendmail")
     def test_tracking_pixel_uses_site_url_by_default(self, mock_sendmail: Mock) -> None:
         self.trigger_sendmail_with_communication()
 
@@ -461,6 +440,152 @@ def frappe_release() -> tuple[int, int, int] | None:
     # A suffix is ignored: the v16.0.0 release reports itself as "16.0.0-dev".
     match = re.match(r"(\d+)\.(\d+)\.(\d+)", frappe.__version__)
     return (int(match[1]), int(match[2]), int(match[3])) if match else None
+
+
+class TestSendmailFailure(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
+    def setUp(self) -> None:
+        super().setUp()
+        self.note = make_note()
+        self.file_name = f"{frappe.generate_hash(length=12)}.txt"
+        self.file_path = frappe.get_site_path("private", "files", self.file_name)
+
+    def send(self, **kwargs: Any) -> EmailQueue | None:
+        return espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            subject="Test Subject",
+            message="Test Message",
+            reference_document=self.note,
+            # Unique content, so Frappe saves a new file instead of reusing one with the same content.
+            attachments=[{"fname": self.file_name, "fcontent": self.file_name.encode()}],
+            **kwargs,
+        )
+
+    def communication_name(self) -> str | None:
+        name = frappe.db.exists(
+            "Communication", {"reference_doctype": self.note.doctype, "reference_name": self.note.name}
+        )
+        return str(name) if name else None
+
+    def assert_nothing_left(self) -> None:
+        self.assertIsNone(self.communication_name())
+        self.assertFalse(frappe.db.exists("File", {"file_name": self.file_name}))
+        self.assertFalse(os.path.exists(self.file_path))
+        self.assertFalse(
+            frappe.db.exists(
+                "Deleted Document",
+                {"deleted_doctype": "Communication", "data": ["like", f"%{self.note.name}%"]},
+            )
+        )
+
+    @patch.object(mail, "logger")
+    @patch("frappe.sendmail", side_effect=frappe.ValidationError("Sending failed"))
+    def test_send_error_rolls_back_the_communication_and_its_files(
+        self, mock_sendmail: Mock, logger: Mock
+    ) -> None:
+        with self.assertRaisesRegex(frappe.ValidationError, "Sending failed"):
+            self.send()
+
+        mock_sendmail.assert_called_once()
+        self.assert_nothing_left()
+        self.assertTrue(frappe.db.exists("Espresso Test Note", self.note.name))
+        logger.warning.assert_not_called()
+
+    def test_database_error_rolls_back_and_leaves_the_transaction_usable(self) -> None:
+        # Fails inside frappe.sendmail with a real SQL error, which aborts a Postgres transaction.
+        def failing_query(*args: Any, **kwargs: Any) -> None:
+            frappe.db.sql("select no_such_column from tabUser")
+
+        with (
+            patch.object(QueueBuilder, "process", failing_query),
+            self.assertRaises((frappe.db.ProgrammingError, frappe.db.OperationalError)),
+        ):
+            self.send()
+
+        self.assert_nothing_left()
+        self.assertTrue(frappe.db.exists("Espresso Test Note", self.note.name))
+
+    @patch("frappe.sendmail")
+    def test_communication_error_rolls_back_before_sending(self, mock_sendmail: Mock) -> None:
+        missing = frappe._dict(doctype="Espresso Test Note", name="does-not-exist")
+
+        with self.assertRaises(frappe.LinkValidationError):
+            self.send(timeline_link_documents=[missing])
+
+        mock_sendmail.assert_not_called()
+        self.assert_nothing_left()
+
+    @patch("frappe.sendmail")
+    def test_a_later_rollback_still_removes_the_files_of_a_sent_email(self, mock_sendmail: Mock) -> None:
+        self.send()
+        self.assertTrue(os.path.exists(self.file_path))
+
+        frappe.db.rollback()
+
+        self.assertFalse(os.path.exists(self.file_path))
+
+    @patch.object(mail, "logger")
+    @patch("frappe.sendmail")
+    def test_a_transaction_that_already_ended_is_logged(self, mock_sendmail: Mock, logger: Mock) -> None:
+        # As in a MariaDB deadlock, which rolls back the whole transaction and its savepoints.
+        def deadlock(*args: Any, **kwargs: Any) -> None:
+            frappe.db.sql("rollback")
+            raise frappe.QueryDeadlockError("Deadlock")
+
+        mock_sendmail.side_effect = deadlock
+
+        with self.assertRaisesRegex(frappe.QueryDeadlockError, "Deadlock"):
+            self.send()
+
+        logger.warning.assert_called_once_with("sendmail could not roll back to its savepoint", exc_info=True)
+        frappe.db.rollback()
+        self.assertFalse(os.path.exists(self.file_path))
+
+    def send_with_a_commit(self, error: Exception | None = None) -> None:
+        """Send with a commit inside frappe.sendmail, as Frappe can when it sends each recipient's
+        email separately, after the caller saved a File."""
+        caller_file = frappe.new_doc("File")
+        caller_file.file_name = f"{frappe.generate_hash(length=12)}.txt"
+        caller_file.content = caller_file.file_name
+        caller_file.is_private = 1
+        caller_file.insert()
+        self.caller_file_path = frappe.get_site_path("private", "files", caller_file.file_name)
+        self.addCleanup(self.delete_committed, caller_file.name)
+
+        def commit_then_fail(*args: Any, **kwargs: Any) -> None:
+            frappe.db.commit()  # nosemgrep
+            if error:
+                raise error
+
+        with patch("frappe.sendmail", commit_then_fail):
+            self.send()
+
+    def delete_committed(self, caller_file: str) -> None:
+        frappe.db.rollback()
+        if communication := self.communication_name():
+            frappe.delete_doc("Communication", communication, force=True, delete_permanently=True)
+        frappe.delete_doc("Espresso Test Note", self.note.name, force=True, delete_permanently=True)
+        frappe.delete_doc("File", caller_file, force=True, delete_permanently=True)
+        frappe.db.commit()  # nosemgrep
+
+    def assert_a_rollback_keeps_what_was_committed(self) -> None:
+        frappe.db.rollback()
+        self.assertIsNotNone(self.communication_name())
+        self.assertTrue(os.path.exists(self.file_path))
+        self.assertTrue(os.path.exists(self.caller_file_path))
+
+    def test_a_commit_during_the_send_keeps_what_it_committed(self) -> None:
+        self.send_with_a_commit()
+
+        self.assert_a_rollback_keeps_what_was_committed()
+
+    @patch.object(mail, "logger")
+    def test_a_failure_after_a_commit_during_the_send_is_logged(self, logger: Mock) -> None:
+        with self.assertRaisesRegex(frappe.ValidationError, "Sending failed"):
+            self.send_with_a_commit(frappe.ValidationError("Sending failed"))
+
+        logger.warning.assert_called_once_with("sendmail failed after Frappe committed its Communication")
+        self.assert_a_rollback_keeps_what_was_committed()
 
 
 class TestSendmailOptions(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")

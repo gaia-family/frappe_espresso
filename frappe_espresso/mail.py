@@ -10,7 +10,7 @@ import frappe
 from frappe.core.doctype.communication.email import _make as make_communication
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.model.document import Document
-from frappe.utils import get_url
+from frappe.utils import CallbackManager, get_url
 from frappe.utils.jinja import get_email_from_template
 import structlog
 
@@ -191,6 +191,11 @@ def sendmail(
 
     `timeline_link_documents` takes a list of documents to which the communication will be linked to, in addition to the reference document.
 
+    If creating the Communication or sending fails, `sendmail` rolls back to a savepoint taken
+    before the Communication, removing it, its timeline links and its attachment Files, and
+    re-raises. The rest of the caller's transaction is kept, and on Postgres stays usable after a
+    database error.
+
     `sender` is required and must not be blank, although Frappe's own sendmail doesn't require one.
     Frappe falls back to the logged-in user who triggered the email: here that user, or Guest, would
     be recorded as the Communication's sender while the email goes out from the Email Account's
@@ -214,44 +219,54 @@ def sendmail(
         reference_doctype = reference_document.doctype
         reference_name = reference_document.name
 
-    communication = None
-    if add_communication:
-        if communication_content is None:
-            if template:
-                communication_content, _ = get_email_from_template(template, args)
-            else:
-                communication_content = message
-
-        communication = make_communication(
-            doctype=reference_doctype,
-            name=reference_name,
-            content=communication_content,
-            subject=subject,
-            sender=sender,
-            recipients=recipients,
-            cc=cc,
-            bcc=bcc,
-            attachments=attachments,
-            send_email=False,
-        ).get("name")
-
-        # A new dict, so the caller's args are left as they were.
-        args = {**(args or {}), "tracking_pixel": _build_tracking_pixel_url(communication)}
-
-        if timeline_link_documents:
-            communication_doc = frappe.get_doc("Communication", communication)  # nosemgrep
-            for doc in timeline_link_documents:
-                communication_doc.append(
-                    "timeline_links",
-                    {
-                        "link_doctype": doc.doctype,
-                        "link_name": doc.name,
-                    },
-                )
-
-            communication_doc.save(ignore_permissions=True)
-
+    # Rolling back to a savepoint doesn't run Frappe's rollback watchers, which delete the
+    # attachment files saved since, so collect them to run here.
+    outer_watchers = frappe.db.after_rollback
+    watchers = CallbackManager()
+    frappe.db.after_rollback = watchers
+    # Frappe can commit during the send, when it sends each recipient's email separately.
+    committed: list[bool] = []
+    frappe.db.before_commit.add(lambda: committed.append(True))
+    save_point = f"espresso_sendmail_{frappe.generate_hash(length=10)}"
+    frappe.db.savepoint(save_point)
     try:
+        communication = None
+        if add_communication:
+            if communication_content is None:
+                if template:
+                    communication_content, _ = get_email_from_template(template, args)
+                else:
+                    communication_content = message
+
+            communication = make_communication(
+                doctype=reference_doctype,
+                name=reference_name,
+                content=communication_content,
+                subject=subject,
+                sender=sender,
+                recipients=recipients,
+                cc=cc,
+                bcc=bcc,
+                attachments=attachments,
+                send_email=False,
+            ).get("name")
+
+            # A new dict, so the caller's args are left as they were.
+            args = {**(args or {}), "tracking_pixel": _build_tracking_pixel_url(communication)}
+
+            if timeline_link_documents:
+                communication_doc = frappe.get_doc("Communication", communication)  # nosemgrep
+                for doc in timeline_link_documents:
+                    communication_doc.append(
+                        "timeline_links",
+                        {
+                            "link_doctype": doc.doctype,
+                            "link_name": doc.name,
+                        },
+                    )
+
+                communication_doc.save(ignore_permissions=True)
+
         queue = frappe.sendmail(  # nosemgrep
             recipients=recipients,
             subject=subject,
@@ -271,16 +286,25 @@ def sendmail(
             communication=communication,
             **kwargs,
         )
-        return queue
-
-    except Exception as e:
-        # TODO: We need to revisit this and figure out a better way to handle this.
-        # Ideally the transactions should rollback when frappe.sendmail fails and the communication should be deleted automatically.
-        # But for now, we're just deleting the communication manually.
-        if communication:
+    except Exception:
+        if committed:
+            logger.warning("sendmail failed after Frappe committed its Communication")
+        else:
             try:
-                frappe.delete_doc("Communication", communication, ignore_permissions=True, force=True)
+                frappe.db.rollback(save_point=save_point)
             except Exception:
-                logger.info("Failed to delete communication in espresso.sendmail", exc_info=True)
+                # MariaDB rolls back the whole transaction in a deadlock.
+                logger.warning("sendmail could not roll back to its savepoint", exc_info=True)
+            else:
+                watchers.run()
+        raise
+    finally:
+        frappe.db.after_rollback = outer_watchers
+        if committed:
+            outer_watchers.reset()
+        else:
+            outer_watchers.add(watchers.run)
 
-        raise e
+    if not committed:
+        frappe.db.release_savepoint(save_point)
+    return queue
