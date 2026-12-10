@@ -153,6 +153,9 @@ jobs:
           # The type exporter tests create standard DocTypes, which Frappe writes to disk
           # only in developer mode.
           bench set-config -g developer_mode 1
+          # Frappe reads the asset manifest when it renders email HTML. --skip-assets builds
+          # none, and an empty one leaves emails without Frappe's email CSS.
+          echo '{}' > sites/assets/assets.json
 
       - name: Run tests
         working-directory: /home/runner/frappe-bench
