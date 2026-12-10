@@ -13,6 +13,7 @@
 
 ### Changed
 
+- The type exporter only runs in developer mode, or with `frappe.flags.allow_doctype_export` set, and not while Frappe syncs DocTypes from their JSON files, as Frappe's own exporter does. Before, it skipped only `bench migrate`, so `bench install-app` rewrote the controller of every DocType it installed, even outside developer mode.
 - The distribution is named `frappe_espresso`, the name bench gives the app's folder. pip treats `frappe-espresso` and `frappe_espresso` as the same name, so existing requirements still work.
 - The package moved from `src/frappe_espresso` to `frappe_espresso` at the root of the repository, where bench looks for an app's `hooks.py`. The Semgrep rules are now at `frappe_espresso/semgrep`.
 - `get_doc_or_none` no longer mutes all of Frappe's messages while it loads. For a missing document, it removes only the messages the failed load added, which include "not found", since a missing document isn't an error there. Other messages now reach the user as they do with `get_doc`: a user without read permission sees the permission error's message, which was hidden before.
