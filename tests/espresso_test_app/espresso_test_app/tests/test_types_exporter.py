@@ -404,6 +404,27 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         finally:
             type_exporter.controller_path.write_text(original)
 
+    def test_hand_written_controller_code_is_left_as_it_is(self) -> None:
+        # Tab indentation, an unused import, an Optional annotation and single quotes:
+        # code that a linter or formatter would change.
+        imports = "import os\nfrom typing import Optional\n"
+        method = "\tdef describe(self, limit: Optional[int] = None) -> str:\n\t\treturn 'unchanged'\n"
+        type_exporter = TypeExporter(self.doctype_with_link)
+        original = type_exporter.controller_path.read_text()
+        written = original.replace("# import frappe\n", f"# import frappe\n{imports}").replace(
+            "\tpass\n", method
+        )
+        self.assertIn(imports, written)
+        self.assertIn(method, written)
+        type_exporter.controller_path.write_text(written)
+        try:
+            TypeExporter(self.doctype_with_link).export_types()
+
+            # The generated blocks are already in the file, so the export changes nothing.
+            self.assertEqual(type_exporter.controller_path.read_text(), written)
+        finally:
+            type_exporter.controller_path.write_text(original)
+
     def test_doctype_on_update_does_nothing_during_migrate(self) -> None:
         type_exporter = TypeExporter(self.doctype)
         changed = type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")

@@ -13,6 +13,7 @@
 
 ### Changed
 
+- The type exporter no longer runs ruff on the files it writes. When ruff was installed in the bench's environment, `ruff format` and `ruff check --fix` ran over the whole controller with the app's ruff settings, or ruff's defaults if it had none: they could delete imports, rewrite annotations and turn a tab-indented controller into a space-indented one. It now changes only its two generated blocks and writes the same files on every bench. Where ruff wasn't installed, its output is unchanged.
 - The type exporter only runs in developer mode, or with `frappe.flags.allow_doctype_export` set, and not while Frappe syncs DocTypes from their JSON files, as Frappe's own exporter does. Before, it skipped only `bench migrate`, so `bench install-app` rewrote the controller of every DocType it installed, even outside developer mode.
 - The distribution is named `frappe_espresso`, the name bench gives the app's folder. pip treats `frappe-espresso` and `frappe_espresso` as the same name, so existing requirements still work.
 - The package moved from `src/frappe_espresso` to `frappe_espresso` at the root of the repository, where bench looks for an app's `hooks.py`. The Semgrep rules are now at `frappe_espresso/semgrep`.
