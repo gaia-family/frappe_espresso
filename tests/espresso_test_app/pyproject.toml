@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "espresso_test_app"
-description = "Frappe app used only to test frappe-espresso. Not published."
+description = "Frappe app used only to test frappe_espresso. Not published."
 requires-python = ">=3.11"
 dynamic = ["version"]
 # ruff is installed so the tests run where a developer's bench has it: the type exporter
