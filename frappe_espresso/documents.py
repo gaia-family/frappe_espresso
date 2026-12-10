@@ -10,6 +10,8 @@ T = TypeVar("T", bound=Document)
 
 # The most documents get_list_of_docs loads in one query.
 BATCH_SIZE: Final = 1000
+# frappe.get_list options that change what each row holds. Documents are loaded by each row's name.
+ROW_SHAPE_OPTIONS: Final = frozenset({"fields", "as_list", "pluck", "run"})
 
 
 class MultipleMatchingRecords(Exception):
@@ -152,7 +154,7 @@ def get_last_doc(
 def get_list_of_docs(
     doctype_class: type[T],
     filters: dict[str, Any] | list[Sequence[Any]] | None = None,
-    fields: list[str] | str | None = None,
+    *,
     order_by: str | None = None,
     limit_page_length: int | None = None,
     limit_start: int | None = None,
@@ -172,11 +174,12 @@ def get_list_of_docs(
     Args:
         doctype_class: The doctype class of the document
         filters: Filters to apply when searching for documents
-        fields: Fields to fetch (note: full documents are still loaded)
         order_by: Order by clause
         limit_page_length: Number of records to fetch
         limit_start: Starting index
-        **kwargs: Additional arguments passed to frappe.get_list
+        **kwargs: Additional arguments passed to frappe.get_list, except `fields`, `as_list`,
+            `pluck` and `run`, which raise TypeError: the documents are found by name, so the
+            query must return rows with a `name`.
 
     Returns:
         List of document objects
@@ -194,10 +197,15 @@ def get_list_of_docs(
     if not hasattr(doctype_class, "_doctype"):
         raise AttributeError(f"Class {doctype_class.__name__} must have a _doctype attribute")
 
+    if refused := sorted(ROW_SHAPE_OPTIONS & kwargs.keys()):
+        raise TypeError(
+            f"get_list_of_docs doesn't take {', '.join(refused)}: it loads whole documents by name, "
+            "so the query must return rows with a name."
+        )
+
     rows = frappe.get_list(
         doctype_class._doctype,
         filters=filters,
-        fields=fields,
         order_by=order_by,
         limit_page_length=limit_page_length,
         limit_start=limit_start,
@@ -253,7 +261,7 @@ def _load_docs(doctype: str, names: list[Any]) -> list[Document]:
 def get_single_doc(
     doctype_class: type[T],
     filters: dict[str, Any] | list[Sequence[Any]] | None = None,
-    fields: list[str] | str | None = None,
+    *,
     order_by: str | None = None,
     **kwargs: Any,
 ) -> T | None:
@@ -262,9 +270,8 @@ def get_single_doc(
     Args:
         doctype_class: The doctype class of the document
         filters: Filters to apply when searching for documents
-        fields: Fields to fetch (note: full documents are still loaded)
         order_by: Order by clause
-        **kwargs: Additional arguments passed to frappe.get_list
+        **kwargs: Additional arguments passed to frappe.get_list, as for `get_list_of_docs`
 
     Returns:
         The single document if exactly one match, None if no matches
@@ -280,7 +287,6 @@ def get_single_doc(
     documents = get_list_of_docs(
         doctype_class,
         filters=filters,
-        fields=fields,
         order_by=order_by,
         limit_page_length=2,  # Only fetch 2 to check if there are multiple
         **kwargs,
