@@ -8,7 +8,7 @@ DocType writes its files only in developer mode, so the test site needs `develop
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 import os
 from pathlib import Path
 import shutil
@@ -17,7 +17,9 @@ from unittest.mock import patch
 
 import click
 import frappe
+from frappe.cache_manager import clear_controller_cache
 from frappe.model import no_value_fields
+from frappe.model.base_document import get_controller
 from frappe.model.document import Document
 from frappe.tests.utils import FrappeTestCase
 
@@ -54,6 +56,27 @@ def simple_doctype(name: str, fields: list[dict[str, Any]], **properties: Any) -
 
 def read_files(type_exporter: TypeExporter) -> tuple[str, str]:
     return type_exporter.controller_path.read_text(), type_exporter.types_file_path.read_text()
+
+
+@contextmanager
+def overridden_controllers() -> Iterator[None]:
+    """Puts the classes in overriding_controllers.py in place of their DocTypes' controllers."""
+    module = "espresso_test_app.tests.types_exporter_test_files.overriding_controllers"
+    overrides = {
+        "Types Exporter Test Options": [f"{module}.OverridingOptions"],
+        "Types Exporter Test Child": [f"{module}.OverridingChild"],
+    }
+    get_hooks = frappe.get_hooks
+
+    def patched_get_hooks(hook: str | None = None, *args: Any, **kwargs: Any) -> Any:
+        return overrides if hook == "override_doctype_class" else get_hooks(hook, *args, **kwargs)
+
+    clear_controller_cache()
+    try:
+        with patch.object(frappe, "get_hooks", patched_get_hooks):
+            yield
+    finally:
+        clear_controller_cache()
 
 
 def insert_doctype(conf: dict[str, Any]) -> Document:
@@ -263,6 +286,39 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
             code,
         )
 
+    def test_types_go_into_the_doctypes_own_controller_when_another_class_overrides_it(self) -> None:
+        overriding = FIXTURES / "overriding_controllers.py"
+        original = overriding.read_text()
+        stray_types_file = FIXTURES / "types_exporter_test_options_types.py"
+        try:
+            with overridden_controllers():
+                self.assertEqual(get_controller(self.options.name).__name__, "OverridingOptions")
+                type_exporter = TypeExporter(self.options)
+                type_exporter.controller_path.write_text(
+                    type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")
+                )
+                type_exporter.export_types()
+
+            self.assertEqual(overriding.read_text(), original)
+            self.assertFalse(stray_types_file.exists())
+        finally:
+            overriding.write_text(original)
+            stray_types_file.unlink(missing_ok=True)
+        namespace: dict[str, Any] = {}
+        exec(type_exporter.controller_path.read_text(), namespace)
+        self.assertEqual(namespace["TypesExporterTestOptions"]._doctype, "Types Exporter Test Options")
+
+    def test_child_table_field_is_a_list_of_the_child_doctypes_own_class_when_another_overrides_it(
+        self,
+    ) -> None:
+        with overridden_controllers():
+            type_exporter = TypeExporter(self.parent)
+            type_exporter.export_types()
+
+        code = type_exporter.controller_path.read_text()
+        self.assertIn("\t\titems: list[TypesExporterTestChild]\n", code)
+        self.assertNotIn("Overriding", code)
+
     def test_child_table_rows_get_their_parent_fields(self) -> None:
         type_exporter = TypeExporter(self.child)
         type_exporter.export_types()
@@ -288,7 +344,7 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertIn('\tOptionOne = "Option 1"\n', enums)
         self.assertIn('\tYesconfirmed = "Yes (confirmed)"\n', enums)
 
-    def select_enum(self, options: str, reqd: int = 0) -> type[Enum]:
+    def select_enum(self, options: str, reqd: int = 0) -> type[StrEnum]:
         """Builds the Enum of a Select field with these options, and runs its code."""
         doctype = frappe.get_doc("DocType", self.doctype.name)
         field = doctype.append(
@@ -296,9 +352,9 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         )
         enum_name, code = TypeExporter(doctype)._build_select_enum(field)
         namespace: dict[str, Any] = {}
-        exec(f"from enum import Enum\n{code}", namespace)
+        exec(f"from enum import StrEnum\n{code}", namespace)
         enum = namespace[enum_name]
-        assert isinstance(enum, type) and issubclass(enum, Enum)
+        assert isinstance(enum, type) and issubclass(enum, StrEnum)
         return enum
 
     def test_select_options_that_are_keywords_get_a_trailing_underscore(self) -> None:
@@ -347,6 +403,12 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
 
         self.assertEqual({m.name: m.value for m in enum}, {"_Empty": "", "Open": "Open"})
 
+    def test_select_members_format_as_their_value(self) -> None:
+        # A loaded document holds the plain value, so a member assigned before save prints the same.
+        member = self.select_enum("In Progress", reqd=1)["InProgress"]
+
+        self.assertEqual([str(member), f"{member}"], ["In Progress"] * 2)
+
     def test_geolocation_icon_and_signature_fields_are_typed(self) -> None:
         type_exporter = TypeExporter(self.field_types)
         type_exporter.export_types()
@@ -375,7 +437,7 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
                 self.assertIn("\t\tnote: str | None\n", code)
                 if enum_name:
                     self.assertIn(f"\t\tstatus: {enum_name}\n", code)
-                    self.assertIn(f"class {enum_name}(str, Enum):", type_exporter.types_file_path.read_text())
+                    self.assertIn(f"class {enum_name}(StrEnum):", type_exporter.types_file_path.read_text())
 
     def test_keyword_fieldnames_are_left_out(self) -> None:
         doctype = frappe.get_doc("DocType", self.doctype_with_link.name)
