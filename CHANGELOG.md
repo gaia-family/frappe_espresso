@@ -27,6 +27,7 @@
 
 ### Fixed
 
+- The type exporter writes into the DocType's own controller when another class overrides it through `override_doctype_class`. It wrote into the overriding class's file instead, possibly in another app. For a DocType with a Select field, its Enum import didn't resolve, so that file no longer imported. Child table types now name the child DocType's own class too.
 - The type exporter handles DocType names with hyphens, such as "Pre-Check". It looked for the controller class with only the spaces removed, so it silently wrote no field types. A Select field with a generic name, such as `status`, got an Enum name with a hyphen in it, so the export failed.
 - The type exporter writes types for `Geolocation`, `Icon` and `Signature` fields, as `str`. It left these fields out of the generated types before.
 - The type exporter writes a valid Enum for any Select options. Some made the export fail or changed their value: keywords, leading digits, options with no letters or digits, quotes, backslashes, and an empty required Select. Options whose names came out the same, such as `In Progress` and `In-Progress`, kept only the last one; the others are now numbered (`InProgress2`), and the last keeps its name and value.
