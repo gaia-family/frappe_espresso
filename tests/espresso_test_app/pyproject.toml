@@ -7,4 +7,6 @@ name = "espresso_test_app"
 description = "Frappe app used only to test frappe-espresso. Not published."
 requires-python = ">=3.11"
 dynamic = ["version"]
-dependencies = []
+# ruff is installed so the tests run where a developer's bench has it: the type exporter
+# must write the same files whether or not it is.
+dependencies = ["ruff==0.16.9"]
