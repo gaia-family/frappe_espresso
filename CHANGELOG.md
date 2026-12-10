@@ -13,7 +13,7 @@
 
 ### Changed
 
-- The `avoid-frappe-db-set-value` message no longer says that `doc.db_set` stays inside the transaction where `frappe.db.set_value` doesn't, or recommends `update_modified=False`. Both write the row without validation and neither commits. The message now gives the differences: `db_set` updates the loaded document, runs its `before_change` and `on_change` methods, so `on_change` hooks, "Value Change" notifications and webhooks see the change, and raises `DoesNotExistError` for a missing document.
+- The `avoid-frappe-db-set-value` message gives the real reasons to prefer `doc.db_set`. It no longer cites staying inside the current transaction, since neither commits, or recommends `update_modified=False`, which `frappe.db.set_value` doesn't default to. Both write the row without validation. `db_set` also updates the loaded document, runs its `before_change` and `on_change` methods, so `on_change` hooks, "Value Change" notifications and webhooks see the change, and raises `DoesNotExistError` for a missing document.
 - The type exporter only runs in developer mode, or with `frappe.flags.allow_doctype_export` set, and not while Frappe syncs DocTypes from their JSON files, as Frappe's own exporter does. Before, it skipped only `bench migrate`, so `bench install-app` rewrote the controller of every DocType it installed, even outside developer mode.
 - The distribution is named `frappe_espresso`, the name bench gives the app's folder. pip treats `frappe-espresso` and `frappe_espresso` as the same name, so existing requirements still work.
 - The package moved from `src/frappe_espresso` to `frappe_espresso` at the root of the repository, where bench looks for an app's `hooks.py`. The Semgrep rules are now at `frappe_espresso/semgrep`.
