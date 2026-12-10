@@ -345,6 +345,47 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         finally:
             type_exporter.export_types()
 
+    def test_doctype_on_update_does_nothing_outside_developer_mode(self) -> None:
+        type_exporter = TypeExporter(self.doctype)
+        changed = type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")
+        type_exporter.controller_path.write_text(changed)
+        try:
+            with patch.dict(frappe.conf, {"developer_mode": 0}):
+                doctype_on_update(self.doctype)
+
+            self.assertEqual(type_exporter.controller_path.read_text(), changed)
+        finally:
+            type_exporter.export_types()
+
+    def test_doctype_on_update_exports_outside_developer_mode_when_doctype_export_is_allowed(self) -> None:
+        type_exporter = TypeExporter(self.doctype)
+        type_exporter.controller_path.write_text(
+            type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")
+        )
+
+        with (
+            patch.dict(frappe.conf, {"developer_mode": 0}),
+            patch.dict(frappe.flags, {"allow_doctype_export": True}),
+        ):
+            doctype_on_update(self.doctype)
+
+        self.assertEqual(
+            type_exporter.controller_path.read_text(), read_expected("expected_base_doctype_controller.py")
+        )
+
+    def test_doctype_on_update_does_nothing_while_frappe_imports_doctypes(self) -> None:
+        # install-app, migrate and reload_doc sync DocTypes from their JSON with in_import set.
+        type_exporter = TypeExporter(self.doctype)
+        changed = type_exporter.controller_path.read_text().replace("_doctype: str", "_doctype_was: str")
+        type_exporter.controller_path.write_text(changed)
+        try:
+            with patch.dict(frappe.flags, {"in_import": True}):
+                doctype_on_update(self.doctype)
+
+            self.assertEqual(type_exporter.controller_path.read_text(), changed)
+        finally:
+            type_exporter.export_types()
+
     def test_controller_code_that_does_not_parse_is_not_written(self) -> None:
         doctype = frappe.get_doc("DocType", self.doctype_with_link.name)
         # Not a valid Python identifier, so the generated annotation can't parse.
