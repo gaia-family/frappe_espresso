@@ -35,11 +35,13 @@ Each helper takes a DocType's controller class rather than the DocType's name, a
 import frappe_espresso as espresso
 
 from my_app.my_module.doctype.note.note import Note
+from my_app.my_module.doctype.settings.settings import Settings
 
 note = espresso.get_doc(Note, "NOTE-0001")  # typed as Note
 note = espresso.get_doc(Note, {"title": "Hello"})  # by filters
 maybe = espresso.get_doc_or_none(Note, "NOTE-0001")  # None if it doesn't exist
 cached = espresso.get_cached_doc(Note, "NOTE-0001")
+settings = espresso.get_doc(Settings)  # a Single, like frappe.get_single
 draft = espresso.new_doc(Note)  # unsaved
 latest = espresso.get_last_doc(Note, filters={"status": "Open"})  # most recently created
 open_notes = espresso.get_list_of_docs(Note, filters={"status": "Open"})  # full documents

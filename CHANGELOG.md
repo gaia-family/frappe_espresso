@@ -32,6 +32,7 @@
 
 ### Fixed
 
+- `get_doc`, `get_doc_or_none` and `get_cached_doc` without a name load a Single by its own name, as `frappe.get_single` does. A Single whose values were only written with `frappe.db.set_single_value` loaded with `name` set to `None`, so `db_set` on it silently wrote nothing, and `get_cached_doc` cached that copy for `frappe.get_cached_doc` too.
 - The type exporter writes into the DocType's own controller when another class overrides it through `override_doctype_class`. It wrote into the overriding class's file instead, possibly in another app. For a DocType with a Select field, its Enum import didn't resolve, so that file no longer imported. Child table types now name the child DocType's own class too.
 - The type exporter handles DocType names with hyphens, such as "Pre-Check". It looked for the controller class with only the spaces removed, so it silently wrote no field types. A Select field with a generic name, such as `status`, got an Enum name with a hyphen in it, so the export failed.
 - The type exporter writes types for `Geolocation`, `Icon` and `Signature` fields, as `str`. It left these fields out of the generated types before.
