@@ -81,7 +81,7 @@ espresso.sendmail(
 **Read tracking.** When `sendmail` creates a Communication, it passes the template a `tracking_pixel` URL. Your template shows it as an image, for example `{% if tracking_pixel %}<img src="{{ tracking_pixel }}" />{% endif %}`. When the recipient's mail client loads the image, Frappe's `mark_email_as_seen` endpoint marks the Communication as read. Some things to know:
 
 - The pixel is only in emails sent with a `template` that shows it. An email sent with a plain `message`, or with `add_communication=False`, has none.
-- The URL points at Frappe's site URL. To use another base URL, call `espresso.set_tracking_base_url(lambda: "https://example.com")` once at startup.
+- The URL points at Frappe's site URL. To use another base URL, such as `https://example.com`, name a function that returns it in your app's `hooks.py`: `espresso_tracking_base_url = "my_app.mail.tracking_base_url"`. It's looked up for the site sending the email and called for each email, so on a bench whose sites have different apps, each site uses its own. If several installed apps set it, the one installed last wins.
 - The URL isn't signed: anyone who knows a Communication's name could mark it as read. Frappe's own pixel works the same way.
 - Frappe has its own pixel for the same endpoint. It's added when the sending Email Account has "Track Email Status" on, and only where the email has Frappe's standard footer. If both are in one email, both mark the same Communication, which is harmless.
 - Frappe's `email_read_tracker_url` option is something else. It points the pixel at your own endpoint, with signed parameters, and doesn't mark the Communication.
@@ -130,6 +130,8 @@ If your `hooks.py` sets `export_python_type_annotations = True`, remove it or se
 Like Frappe's own exporter, it only runs in developer mode (or with `frappe.flags.allow_doctype_export` set), and not while Frappe syncs DocTypes from their JSON files, as `bench install-app`, `bench migrate` and `reload_doc` do. It writes the generated code in the controller's own indentation and changes nothing outside its two marked blocks; formatting the rest of the file is left to the app's own tools.
 
 Each Select option becomes an Enum member whose value is the option as written. The member's name is the option without spaces or punctuation, with numbers spelled out: `Option 1` becomes `OptionOne`. A name that would start with a digit gets a leading underscore (`1st` becomes `_1st`), a Python keyword gets a trailing one (`None_`), and an option with nothing left is named `Option`. Options whose names come out the same are numbered, and the last one keeps the plain name: `In Progress` and `In-Progress` become `InProgress2` and `InProgress`. The empty option of a Select field that isn't required is `_Empty`.
+
+Each Enum is a `StrEnum`: a member equals and prints as its option. The field is typed as the Enum, but a document loaded from the database holds the option as a plain string, so compare the field with `==`, `in` or `match`, not `is`, and don't call `.value` on it.
 
 If the exporter can't write valid code, it shows an alert, logs a warning and leaves the controller and the Enum file as they were. The DocType still saves.
 

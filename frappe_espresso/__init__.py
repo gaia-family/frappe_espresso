@@ -10,7 +10,7 @@ from frappe_espresso.documents import (
     get_single_doc,
     new_doc,
 )
-from frappe_espresso.mail import SendmailOptions, sendmail, set_tracking_base_url
+from frappe_espresso.mail import SendmailOptions, sendmail
 
 __version__ = "0.1.1"
 
@@ -25,5 +25,4 @@ __all__ = [
     "get_single_doc",
     "new_doc",
     "sendmail",
-    "set_tracking_base_url",
 ]
