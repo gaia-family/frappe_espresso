@@ -143,7 +143,7 @@ If the exporter can't write valid code, it shows an alert, logs a warning and le
 | `global-imports-must-end-with-noqa` | An import in the type exporter's generated imports block without `# noqa` |
 | `avoid-frappe-get-all` | `frappe.get_all`, which skips user permissions |
 | `avoid-frappe-db-commit` | `frappe.db.commit`, which ends the transaction early |
-| `avoid-frappe-db-set-value` | `frappe.db.set_value`, which writes the column directly |
+| `avoid-frappe-db-set-value` | `frappe.db.set_value`, which skips the document's `on_change` hooks |
 
 Run them against your app:
 

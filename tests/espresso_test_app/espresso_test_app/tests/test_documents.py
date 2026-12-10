@@ -186,6 +186,23 @@ class TestDocumentRetrieval(FrappeTestCase):  # type: ignore[misc] # Class canno
         self.assertIn("Expected at most one", str(context.exception))
         self.assertIn("Espresso Test Note", str(context.exception))
 
+    def test_options_that_change_the_rows_are_refused_before_the_query(self) -> None:
+        options: dict[str, Any] = {"fields": ["title"], "as_list": True, "pluck": "title", "run": False}
+        helpers: list[Callable[..., Any]] = [espresso.get_list_of_docs, espresso.get_single_doc]
+        for option, value in options.items():
+            for helper in helpers:
+                with (
+                    self.subTest(option=option, helper=helper.__name__),
+                    patch("frappe.get_list") as get_list,
+                ):
+                    with self.assertRaisesRegex(TypeError, option):
+                        helper(EspressoTestNote, **{option: value})
+                    get_list.assert_not_called()
+
+    def test_options_after_filters_are_keyword_only(self) -> None:
+        with self.assertRaises(TypeError):
+            espresso.get_list_of_docs(EspressoTestNote, {}, ["name"])  # type: ignore[call-arg, arg-type]
+
 
 class TestDocumentHelpers(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
     def test_get_doc_by_name_returns_controller_class(self) -> None:
