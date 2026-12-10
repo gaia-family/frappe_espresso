@@ -1,6 +1,6 @@
 # espresso_test_app
 
-A minimal Frappe app that exists only so frappe-espresso's tests have DocTypes to work with. It is installed on the CI test site and is never published.
+A minimal Frappe app that exists only so frappe_espresso's tests have DocTypes to work with. It is installed on the CI test site and is never published.
 
 | DocType | Purpose |
 | --- | --- |

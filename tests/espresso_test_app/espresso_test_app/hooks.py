@@ -1,7 +1,7 @@
 app_name = "espresso_test_app"
 app_title = "Espresso Test App"
 app_publisher = "Gaia Family"
-app_description = "Frappe app used only to test frappe-espresso"
+app_description = "Frappe app used only to test frappe_espresso"
 app_license = "MIT"
 # Frappe installs the app named after the slash. Before v15.99.0, it looked up a name without
 # a slash on GitHub, under the frappe and erpnext organizations only.

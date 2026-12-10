@@ -3,7 +3,7 @@ requires = ["flit_core>=3.9,<4"]
 build-backend = "flit_core.buildapi"
 
 [project]
-# Underscored, as bench requires: it renames the app folder to this name. PyPI treats
+# Underscored, as bench requires: it renames the app folder to this name. pip treats
 # "frappe_espresso" and "frappe-espresso" as the same name.
 name = "frappe_espresso"
 description = "Typed document helpers and Communication-logged email for Frappe."

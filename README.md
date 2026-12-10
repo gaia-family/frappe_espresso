@@ -1,4 +1,4 @@
-# frappe-espresso
+# frappe_espresso
 
 Typed helpers for [Frappe](https://frappeframework.com) apps. Load, create and query documents as their own controller classes, so type checkers and editors know each field's type:
 
@@ -10,7 +10,7 @@ def days_until(day: datetime.date) -> int: ...
 note = frappe.get_doc("Note", "NOTE-0001")
 days_until(note.title)  # fails only when it runs
 
-# With frappe-espresso, it's a Note, whose fields the type exporter declares.
+# With frappe_espresso, it's a Note, whose fields the type exporter declares.
 note = espresso.get_doc(Note, "NOTE-0001")
 days_until(note.title)  # mypy: Argument 1 to "days_until" has incompatible type "str"; expected "date"
 ```
@@ -23,11 +23,11 @@ It also has:
 
 Tested with the first and latest releases of Frappe 15 (v15.0.0 and v15.128.0, on Python 3.11) and Frappe 16 (v16.0.0 and v16.61.0, on Python 3.14), on MariaDB. The latest release of each is also tested on Postgres. MIT licensed.
 
-Status: beta. Releases follow semantic versioning. Until 1.0, a minor release can change the API; the [changelog](CHANGELOG.md) lists each change under "Changed".
+Status: beta. Releases follow semantic versioning. Until 1.0, a minor release can change the API; the [changelog](CHANGELOG.md) lists each such change under "Changed" or "Removed".
 
 ## Install
 
-frappe-espresso is a Frappe app. From your bench's folder:
+frappe_espresso is a Frappe app. From your bench's folder:
 
 ```bash
 bench get-app https://github.com/gaia-family/frappe_espresso --branch v0.2.0
@@ -36,7 +36,7 @@ bench --site example.localhost install-app frappe_espresso
 
 Leave out `--branch` for the latest code on main.
 
-An app that uses it lists it in its `hooks.py`, so installing that app installs frappe-espresso first:
+An app that uses it lists it in its `hooks.py`, so installing that app installs frappe_espresso first:
 
 ```python
 required_apps = ["gaia-family/frappe_espresso"]
@@ -44,7 +44,7 @@ required_apps = ["gaia-family/frappe_espresso"]
 
 Frappe installs the app named after the slash. Write the organization too: before v15.99.0, Frappe looked up a bare app name on GitHub, under the frappe and erpnext organizations only, so `"frappe_espresso"` alone fails to install on those releases.
 
-frappe-espresso adds no DocTypes, so installing it changes nothing on the site's data.
+frappe_espresso adds no DocTypes, so installing it changes nothing on the site's data.
 
 ## Usage
 
@@ -68,6 +68,8 @@ open_notes = espresso.get_list_of_docs(Note, filters={"status": "Open"})  # full
 only = espresso.get_single_doc(Note, filters={"title": "Hello"})
 ```
 
+`get_list_of_docs` takes `order_by`, `limit_page_length`, `limit_start` and other `frappe.get_list` options by name, and loads the documents 1,000 per query. It refuses `fields`, `as_list`, `pluck` and `run`, since it loads each document by its name.
+
 The controller class needs a `_doctype` attribute naming its DocType, such as `_doctype: str = "Note"`. The type exporter below writes it for you.
 
 **Permissions** work as in Frappe, where server code is trusted and lists apply the user's permissions:
@@ -82,7 +84,7 @@ With `ignore_permissions=False`, the document is loaded first and then checked, 
 
 In code that loads a document for a user, such as a whitelisted method, pass `ignore_permissions=False`.
 
-`sendmail` sends an email through `frappe.sendmail` and records it as a Communication on `reference_document`, with a tracking pixel and optional timeline links:
+`sendmail` sends an email through `frappe.sendmail` and records it as a Communication on `reference_document`, with its `cc`, `bcc` and any `fname`/`fcontent` attachments, a tracking pixel and optional timeline links:
 
 ```python
 espresso.sendmail(
@@ -120,19 +122,17 @@ Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frap
 
 `sendmail` also refuses `content`, `doctype` and `name`. `frappe.sendmail` takes them as older names for `message`, `reference_doctype` and `reference_name` and would use them over the values `sendmail` sets; pass `message` or `reference_document` instead.
 
-See [CHANGELOG.md](CHANGELOG.md) for known issues.
-
 ## Type exporter
 
 `frappe_espresso.types_exporter` writes a typed block into a DocType's controller each time the DocType is saved: a type for every field, an Enum for each Select field (in a `<doctype>_types.py` file next to the controller), and the `_doctype` attribute the document helpers need.
 
-To turn it on for your app's DocTypes, install frappe-espresso as an app and set this in your app's `hooks.py`:
+To turn it on for your app's DocTypes, install frappe_espresso as an app and set this in your app's `hooks.py`:
 
 ```python
 espresso_export_types = True
 ```
 
-frappe-espresso registers the DocType hook itself, so it runs for every DocType saved on the site, and exports the types only for DocTypes whose app sets `espresso_export_types`. It skips custom DocTypes, which have no controller file. When an app replaces a controller through `override_doctype_class`, the types still go into the DocType's own controller.
+frappe_espresso registers the DocType hook itself, so it runs for every DocType saved on the site, and exports the types only for DocTypes whose app sets `espresso_export_types`. It skips custom DocTypes, which have no controller file. When an app replaces a controller through `override_doctype_class`, the types still go into the DocType's own controller.
 
 If your `hooks.py` sets `export_python_type_annotations = True`, remove it or set it to `False`. That setting turns on Frappe's own type export, which writes the same `# begin: auto-generated types` block in the controller, so the two exporters would overwrite each other. Apps made with `bench new-app` leave it off.
 

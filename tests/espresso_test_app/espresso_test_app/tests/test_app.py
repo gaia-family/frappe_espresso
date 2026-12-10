@@ -1,4 +1,4 @@
-"""Tests that frappe-espresso installs as a Frappe app."""
+"""Tests that frappe_espresso installs as a Frappe app."""
 
 import frappe
 from frappe.tests.utils import FrappeTestCase

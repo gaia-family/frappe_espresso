@@ -120,10 +120,10 @@ jobs:
           bench init --version "${{ matrix.frappe }}" --skip-redis-config-generation --skip-assets \
             --python "$(which python)" frappe-bench
 
-      - name: Install frappe-espresso and the test app
+      - name: Install frappe_espresso and the test app
         working-directory: /home/runner/frappe-bench
         run: |
-          # frappe-espresso is installed the way its README says, from the repository root.
+          # frappe_espresso is installed the way its README says, from the repository root.
           bench get-app --soft-link "$GITHUB_WORKSPACE"
           # `bench get-app` only accepts a repository root, so link and install the
           # test app by hand, which is what `get-app --soft-link` does.
