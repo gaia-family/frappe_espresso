@@ -20,6 +20,7 @@ import click
 import frappe
 from frappe.core.doctype.docfield.docfield import DocField
 from frappe.core.doctype.doctype.doctype import DocType
+from frappe.modules.utils import load_doctype_module
 import inflect
 import structlog
 
@@ -57,7 +58,7 @@ select_enum_block_template = """{declaration}
 
 doctype_types_file_template = """# This file is auto-generated. Do not modify anything in this file.
 
-from enum import Enum
+from enum import StrEnum
 
 
 {enum_definitions}"""
@@ -65,11 +66,9 @@ from enum import Enum
 
 class TypeExporter:
     def __init__(self, doc: DocType) -> None:
-        from frappe.model.base_document import get_controller
-
         self.doc = doc
         self.doctype = doc.name
-        self.controller = get_controller(self.doctype)
+        self.controller = _standard_controller(self.doctype, doc.module)
         self.controller_module = self.controller.__module__
         self.field_types: dict[str, str] = {}
 
@@ -200,14 +199,8 @@ class TypeExporter:
         return "\n".join(sorted(self.global_imports))
 
     def _get_doctype_imports(self, doctype: str) -> tuple[str, str]:
-        from frappe.model.base_document import get_controller
-
-        doctype_module = get_controller(doctype)
-
-        filepath = doctype_module.__module__
-        class_name = doctype_module.__name__
-
-        return f"from {filepath} import {class_name}", class_name
+        controller = _standard_controller(doctype, frappe.db.get_value("DocType", doctype, "module"))
+        return f"from {controller.__module__} import {controller.__name__}", controller.__name__
 
     def _map_fieldtype(self, field: DocField) -> str | None:
         fieldtype = field.fieldtype.replace(" ", "")
@@ -324,7 +317,7 @@ class TypeExporter:
         # json.dumps writes a double-quoted string literal Python reads back unchanged.
         members = [f"{names[value]} = {json.dumps(value, ensure_ascii=False)}" for value in values]
         return enum_name, select_enum_block_template.format(
-            declaration=f"class {enum_name}(str, Enum):",
+            declaration=f"class {enum_name}(StrEnum):",
             fields=textwrap.indent("\n".join(members or ["pass"]), self.indent),
         )
 
@@ -367,6 +360,14 @@ class TypeExporter:
                         # If someone really needs it, add support via hooks.
                         self.indent = " " * 4
                     break
+
+
+def _standard_controller(doctype: str, module: str) -> type:
+    """The controller class in the DocType's own app, not one `override_doctype_class` puts in its place."""
+    controller: type = getattr(
+        load_doctype_module(doctype, module), doctype.replace(" ", "").replace("-", "")
+    )
+    return controller
 
 
 def _line_offset(code: str, line: int) -> int:

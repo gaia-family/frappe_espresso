@@ -13,6 +13,8 @@
 
 ### Changed
 
+- The type exporter writes each Select Enum as a `StrEnum`, not `(str, Enum)`, so `str()` and f-strings give a member's value, `Open`, as they do for the string a loaded document holds, instead of `Status.Open`. An existing Enum file changes the next time its DocType is saved.
+- The `avoid-frappe-get-all` and `avoid-frappe-sendmail` Semgrep rules no longer autofix. Rewriting `frappe.get_all` to `frappe.get_list` adds permission checks, so a background job or Guest request could get fewer rows. Rewriting `frappe.sendmail` to `espresso.sendmail` left the import and the required `sender` out, and kept `reference_doctype` and `reference_name`, which make `espresso.sendmail` raise. The rule messages now say what to change by hand.
 - The `avoid-frappe-db-set-value` message gives the real differences: neither `frappe.db.set_value` nor `doc.db_set` validates or commits, but `db_set` updates the loaded document, runs its `on_change` hooks and raises `DoesNotExistError` for a missing document. It no longer recommends `update_modified=False`.
 - The type exporter no longer runs ruff on the files it writes. When ruff was installed in the bench's environment, `ruff format` and `ruff check --fix` ran over the whole controller with the app's ruff settings, or ruff's defaults if it had none: they could delete imports, rewrite annotations and turn a tab-indented controller into a space-indented one. It now changes only its two generated blocks and writes the same files on every bench. Where ruff wasn't installed, its output is unchanged.
 - The type exporter only runs in developer mode, or with `frappe.flags.allow_doctype_export` set, and not while Frappe syncs DocTypes from their JSON files, as Frappe's own exporter does. Before, it skipped only `bench migrate`, so `bench install-app` rewrote the controller of every DocType it installed, even outside developer mode.
@@ -24,8 +26,13 @@
 - `get_list_of_docs` and `get_single_doc` no longer take `fields`, and raise `TypeError` for `fields`, `as_list`, `pluck` and `run`. Both load whole documents by name, so `fields` never changed the result, and a query without `name` in its rows failed with a misleading "None not found" or an `AttributeError`. The options after `filters` are now keyword-only. Remove `fields=` from existing calls.
 - `get_list_of_docs` loads the listed documents together, instead of with one `frappe.get_doc` call each. For every 1,000 documents (`BATCH_SIZE`) it runs one query for the documents and one per child table, so the number of queries no longer grows with each document. The documents are built as `frappe.get_doc` builds them, in the listed order. Virtual DocTypes are still loaded one at a time by their controller.
 
+### Removed
+
+- `set_tracking_base_url`. It set the tracking pixel's base URL for the whole process, so on a bench whose sites have different apps, one site's app could set it for every site the same worker served. Name a function in your app's `hooks.py` instead: `espresso_tracking_base_url = "my_app.mail.tracking_base_url"`. It's looked up for each site.
+
 ### Fixed
 
+- The type exporter writes into the DocType's own controller when another class overrides it through `override_doctype_class`. It wrote into the overriding class's file instead, possibly in another app. For a DocType with a Select field, its Enum import didn't resolve, so that file no longer imported. Child table types now name the child DocType's own class too.
 - The type exporter handles DocType names with hyphens, such as "Pre-Check". It looked for the controller class with only the spaces removed, so it silently wrote no field types. A Select field with a generic name, such as `status`, got an Enum name with a hyphen in it, so the export failed.
 - The type exporter writes types for `Geolocation`, `Icon` and `Signature` fields, as `str`. It left these fields out of the generated types before.
 - The type exporter writes a valid Enum for any Select options. Some made the export fail or changed their value: keywords, leading digits, options with no letters or digits, quotes, backslashes, and an empty required Select. Options whose names came out the same, such as `In Progress` and `In-Progress`, kept only the last one; the others are now numbered (`InProgress2`), and the last keeps its name and value.

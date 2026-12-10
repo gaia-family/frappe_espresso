@@ -4,13 +4,17 @@ rules:
       - pattern-either:
           - pattern: frappe.get_all(...)
           - pattern: frappe.db.get_all(...)
+    # No autofix: `frappe.get_list()` applies the current user's permissions, so the same
+    # query can return fewer rows in a background job or a Guest request.
     message: |
-      Use `frappe.get_list()` instead of `frappe.get_all()`, which skips user permissions.
+      `frappe.get_all()` and `frappe.db.get_all()` skip user permissions. Where the query
+      should only return what the current user may read, use `frappe.get_list()`, which takes
+      the same arguments. Check where the code runs before switching: in a background job,
+      a scheduled task or a Guest request, `frappe.get_list()` can return fewer rows or none.
+      Where the query must see every row, keep `frappe.get_all()` and add a `# nosemgrep`
+      comment on that line.
     languages: [python]
     severity: WARNING
-    fix-regex:
-      regex: frappe(\.db)?\.get_all
-      replacement: frappe.get_list
     paths:
       exclude:
         - "**/patches/**"

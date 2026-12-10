@@ -79,7 +79,7 @@ espresso.sendmail(
 **Read tracking.** When `sendmail` creates a Communication, it passes the template a `tracking_pixel` URL. Your template shows it as an image, for example `{% if tracking_pixel %}<img src="{{ tracking_pixel }}" />{% endif %}`. When the recipient's mail client loads the image, Frappe's `mark_email_as_seen` endpoint marks the Communication as read. Some things to know:
 
 - The pixel is only in emails sent with a `template` that shows it. An email sent with a plain `message`, or with `add_communication=False`, has none.
-- The URL points at Frappe's site URL. To use another base URL, call `espresso.set_tracking_base_url(lambda: "https://example.com")` once at startup.
+- The URL points at Frappe's site URL. To use another base URL, such as `https://example.com`, name a function that returns it in your app's `hooks.py`: `espresso_tracking_base_url = "my_app.mail.tracking_base_url"`. It's looked up for the site sending the email and called for each email, so on a bench whose sites have different apps, each site uses its own. If several installed apps set it, the one installed last wins.
 - The URL isn't signed: anyone who knows a Communication's name could mark it as read. Frappe's own pixel works the same way.
 - Frappe has its own pixel for the same endpoint. It's added when the sending Email Account has "Track Email Status" on, and only where the email has Frappe's standard footer. If both are in one email, both mark the same Communication, which is harmless.
 - Frappe's `email_read_tracker_url` option is something else. It points the pixel at your own endpoint, with signed parameters, and doesn't mark the Communication.
@@ -121,13 +121,15 @@ To turn it on for your app's DocTypes, install frappe-espresso as an app and set
 espresso_export_types = True
 ```
 
-frappe-espresso registers the DocType hook itself, so it runs for every DocType saved on the site, and exports the types only for DocTypes whose app sets `espresso_export_types`. It skips custom DocTypes, which have no controller file.
+frappe-espresso registers the DocType hook itself, so it runs for every DocType saved on the site, and exports the types only for DocTypes whose app sets `espresso_export_types`. It skips custom DocTypes, which have no controller file. When an app replaces a controller through `override_doctype_class`, the types still go into the DocType's own controller.
 
 If your `hooks.py` sets `export_python_type_annotations = True`, remove it or set it to `False`. That setting turns on Frappe's own type export, which writes the same `# begin: auto-generated types` block in the controller, so the two exporters would overwrite each other. Apps made with `bench new-app` leave it off.
 
 Like Frappe's own exporter, it only runs in developer mode (or with `frappe.flags.allow_doctype_export` set), and not while Frappe syncs DocTypes from their JSON files, as `bench install-app`, `bench migrate` and `reload_doc` do. It writes the generated code in the controller's own indentation and changes nothing outside its two marked blocks; formatting the rest of the file is left to the app's own tools.
 
 Each Select option becomes an Enum member whose value is the option as written. The member's name is the option without spaces or punctuation, with numbers spelled out: `Option 1` becomes `OptionOne`. A name that would start with a digit gets a leading underscore (`1st` becomes `_1st`), a Python keyword gets a trailing one (`None_`), and an option with nothing left is named `Option`. Options whose names come out the same are numbered, and the last one keeps the plain name: `In Progress` and `In-Progress` become `InProgress2` and `InProgress`. The empty option of a Select field that isn't required is `_Empty`.
+
+Each Enum is a `StrEnum`: a member equals and prints as its option. The field is typed as the Enum, but a document loaded from the database holds the option as a plain string, so compare the field with `==`, `in` or `match`, not `is`, and don't call `.value` on it.
 
 If the exporter can't write valid code, it shows an alert, logs a warning and leaves the controller and the Enum file as they were. The DocType still saves.
 
@@ -139,9 +141,9 @@ If the exporter can't write valid code, it shows an alert, logs a warning and le
 | --- | --- |
 | `use-espresso-get-doc` | `frappe.get_doc` (also as `frappe.model.document.get_doc`), `frappe.get_cached_doc`, `frappe.new_doc`, `frappe.get_last_doc` and `frappe.get_single`; use the typed helpers instead |
 | `document-doctype-string-enforcement` | A `Document` subclass without a string `_doctype` |
-| `avoid-frappe-sendmail` | `frappe.sendmail` and `frappe.email.sendmail`; use `espresso.sendmail` (autofix available for `frappe.sendmail`) |
+| `avoid-frappe-sendmail` | `frappe.sendmail` and `frappe.email.sendmail`; use `espresso.sendmail` |
 | `global-imports-must-end-with-noqa` | An import in the type exporter's generated imports block without `# noqa` |
-| `avoid-frappe-get-all` | `frappe.get_all`, which skips user permissions (autofix to `frappe.get_list`) |
+| `avoid-frappe-get-all` | `frappe.get_all`, which skips user permissions |
 | `avoid-frappe-db-commit` | `frappe.db.commit`, which ends the transaction early |
 | `avoid-frappe-db-set-value` | `frappe.db.set_value`, which skips the document's `on_change` hooks |
 

@@ -1,6 +1,6 @@
 """Send email through Frappe and log it as a Communication on the related documents."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from datetime import date, datetime
 import inspect
 import re
@@ -16,7 +16,7 @@ import structlog
 
 logger = structlog.get_logger(__name__)
 
-_tracking_base_url_provider: Callable[[], str] | None = None
+TRACKING_BASE_URL_HOOK: Final = "espresso_tracking_base_url"
 
 
 class SendmailOptions(TypedDict, total=False):
@@ -136,24 +136,16 @@ def _unsupported_option_message(option: str) -> str:
     return f"sendmail option {option!r} isn't available in Frappe {installed}"
 
 
-def set_tracking_base_url(provider: Callable[[], str] | None) -> None:
-    """Set where the tracking pixel in `sendmail` points.
-
-    `provider` is called for each email and returns the site's base URL, for example
-    "https://example.com". Pass None to go back to Frappe's own site URL.
-    """
-    global _tracking_base_url_provider
-    _tracking_base_url_provider = provider
-
-
 def _tracking_base_url() -> str:
-    if _tracking_base_url_provider is None:
+    providers = frappe.get_hooks(TRACKING_BASE_URL_HOOK)
+    if not providers:
         return str(get_url())
-    return _tracking_base_url_provider()
+    # As with Frappe's override hooks, the last installed app wins.
+    return str(frappe.get_attr(providers[-1])())
 
 
-def _build_tracking_pixel_url(communication_name: str) -> str:
-    return f"{_tracking_base_url()}/api/method/frappe.core.doctype.communication.email.mark_email_as_seen?name={communication_name}"
+def _build_tracking_pixel_url(base_url: str, communication_name: str) -> str:
+    return f"{base_url}/api/method/frappe.core.doctype.communication.email.mark_email_as_seen?name={communication_name}"
 
 
 def sendmail(
@@ -216,6 +208,8 @@ def sendmail(
 
     communication = None
     if add_communication:
+        # Before the Communication is created, so a broken hook leaves nothing behind.
+        tracking_base_url = _tracking_base_url()
         if communication_content is None:
             if template:
                 communication_content, _ = get_email_from_template(template, args)
@@ -236,7 +230,7 @@ def sendmail(
         ).get("name")
 
         # A new dict, so the caller's args are left as they were.
-        args = {**(args or {}), "tracking_pixel": _build_tracking_pixel_url(communication)}
+        args = {**(args or {}), "tracking_pixel": _build_tracking_pixel_url(tracking_base_url, communication)}
 
         if timeline_link_documents:
             communication_doc = frappe.get_doc("Communication", communication)  # nosemgrep
