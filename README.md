@@ -129,6 +129,8 @@ Like Frappe's own exporter, it only runs in developer mode (or with `frappe.flag
 
 Each Select option becomes an Enum member whose value is the option as written. The member's name is the option without spaces or punctuation, with numbers spelled out: `Option 1` becomes `OptionOne`. A name that would start with a digit gets a leading underscore (`1st` becomes `_1st`), a Python keyword gets a trailing one (`None_`), and an option with nothing left is named `Option`. Options whose names come out the same are numbered, and the last one keeps the plain name: `In Progress` and `In-Progress` become `InProgress2` and `InProgress`. The empty option of a Select field that isn't required is `_Empty`.
 
+Each Enum is a `StrEnum`: a member equals and prints as its option. The field is typed as the Enum, but a document loaded from the database holds the option as a plain string, so compare the field with `==`, `in` or `match`, not `is`, and don't call `.value` on it.
+
 If the exporter can't write valid code, it shows an alert, logs a warning and leaves the controller and the Enum file as they were. The DocType still saves.
 
 ## Lint rules
