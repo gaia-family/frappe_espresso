@@ -24,6 +24,8 @@
 
 - The type exporter handles DocType names with hyphens, such as "Pre-Check". It looked for the controller class with only the spaces removed, so it silently wrote no field types. A Select field with a generic name, such as `status`, got an Enum name with a hyphen in it, so the export failed.
 - The type exporter writes types for `Geolocation`, `Icon` and `Signature` fields, as `str`. It left these fields out of the generated types before.
+- The type exporter writes a valid Enum for any Select options. Options that are Python keywords (`None`, `class`), start with a digit (`1st`), hold no letters or digits (`-`), or contain a double quote used to make the export fail, and so did a required Select field with no options. Options whose names came out the same, such as `In Progress` and `In-Progress`, kept only the last one, and a backslash in an option changed its value. The README describes how options are named.
+- A failed type export no longer fails the DocType save. The exporter shows an alert, logs a warning and leaves the files as they were. Calling `TypeExporter.export_types()` directly raises `TypeExportError`.
 - `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
 
 ### Documentation
