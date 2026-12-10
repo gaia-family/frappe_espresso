@@ -403,6 +403,43 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertEqual(namespace["__doc__"], "Types exporter test.")
         self.assert_types_in_class(namespace)
 
+    def test_first_export_into_a_controller_with_windows_line_endings(self) -> None:
+        namespace = self.export_into_controller(
+            "from frappe.model.document import (\r\n"
+            "\tDocument,\r\n"
+            ")\r\n\r\n\r\n"
+            "class TypesExporterTestDocType(Document):\r\n"
+            "\tpass\r\n"
+        )
+
+        self.assert_types_in_class(namespace)
+
+    def test_first_export_into_a_decorated_class(self) -> None:
+        namespace = self.export_into_controller(
+            "from frappe.model.document import Document\n\n\n"
+            "@(lambda cls: cls)\n"
+            "class TypesExporterTestDocType(Document):\n"
+            "\tpass\n"
+        )
+
+        self.assert_types_in_class(namespace)
+
+    def test_class_with_its_body_on_the_class_line_is_left_as_it_is(self) -> None:
+        # The types block can't go inside a body written on the class line.
+        type_exporter = TypeExporter(self.doctype)
+        original = type_exporter.controller_path.read_text()
+        one_line = (
+            "from frappe.model.document import Document\n\n\nclass TypesExporterTestDocType(Document): pass\n"
+        )
+        type_exporter.controller_path.write_text(one_line)
+        try:
+            with self.assertRaisesRegex(Exception, "Failed to generate valid code"):
+                TypeExporter(self.doctype).export_types()
+
+            self.assertEqual(type_exporter.controller_path.read_text(), one_line)
+        finally:
+            type_exporter.controller_path.write_text(original)
+
     def test_controller_that_does_not_parse_is_left_as_it_is(self) -> None:
         type_exporter = TypeExporter(self.doctype)
         original = type_exporter.controller_path.read_text()
