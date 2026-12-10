@@ -127,6 +127,10 @@ If your `hooks.py` sets `export_python_type_annotations = True`, remove it or se
 
 Like Frappe's own exporter, it only runs in developer mode (or with `frappe.flags.allow_doctype_export` set), and not while Frappe syncs DocTypes from their JSON files, as `bench install-app`, `bench migrate` and `reload_doc` do. It formats the files it writes with ruff when ruff is installed in the bench's environment, and logs a warning otherwise.
 
+Each Select option becomes an Enum member whose value is the option as written. The member's name is the option without spaces or punctuation, with numbers spelled out: `Option 1` becomes `OptionOne`. A name that would start with a digit gets a leading underscore (`1st` becomes `_1st`), a Python keyword gets a trailing one (`None_`), and an option with nothing left is named `Option`. Options whose names come out the same are numbered, and the last one keeps the plain name: `In Progress` and `In-Progress` become `InProgress2` and `InProgress`. The empty option of a Select field that isn't required is `_Empty`.
+
+If the exporter can't write valid code, it shows an alert, logs a warning and leaves the controller and the Enum file as they were. The DocType still saves.
+
 ## Lint rules
 
 `frappe_espresso/semgrep/` holds Semgrep rules for apps that use this package:

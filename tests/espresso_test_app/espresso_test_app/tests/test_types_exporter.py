@@ -5,7 +5,10 @@ exporter's output with the expected files in `types_exporter_test_files`. Creati
 DocType writes its files only in developer mode, so the test site needs `developer_mode` set.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
+from enum import Enum
 import os
 from pathlib import Path
 import shutil
@@ -23,7 +26,12 @@ from espresso_test_app.tests.types_exporter_test_files.doctype_with_link_type im
     get_doctype_metadata as get_link_doctype_metadata,
 )
 from frappe_espresso.field_types import NON_NULLABLE_TYPES, TYPES_DICT
-from frappe_espresso.types_exporter import TypeExporter, doctype_on_update, export_types_if_enabled
+from frappe_espresso.types_exporter import (
+    TypeExporter,
+    TypeExportError,
+    doctype_on_update,
+    export_types_if_enabled,
+)
 
 FIXTURES = Path(__file__).parent / "types_exporter_test_files"
 MODULE_NAME = "Test Module"
@@ -42,6 +50,10 @@ def simple_doctype(name: str, fields: list[dict[str, Any]], **properties: Any) -
     if not properties.get("istable"):
         conf["permissions"] = PERMISSIONS
     return conf | properties
+
+
+def read_files(type_exporter: TypeExporter) -> tuple[str, str]:
+    return type_exporter.controller_path.read_text(), type_exporter.types_file_path.read_text()
 
 
 def insert_doctype(conf: dict[str, Any]) -> Document:
@@ -276,6 +288,65 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertIn('\tOptionOne = "Option 1"\n', enums)
         self.assertIn('\tYesconfirmed = "Yes (confirmed)"\n', enums)
 
+    def select_enum(self, options: str, reqd: int = 0) -> type[Enum]:
+        """Builds the Enum of a Select field with these options, and runs its code."""
+        doctype = frappe.get_doc("DocType", self.doctype.name)
+        field = doctype.append(
+            "fields", {"fieldname": "choice", "fieldtype": "Select", "options": options, "reqd": reqd}
+        )
+        enum_name, code = TypeExporter(doctype)._build_select_enum(field)
+        namespace: dict[str, Any] = {}
+        exec(f"from enum import Enum\n{code}", namespace)
+        enum = namespace[enum_name]
+        assert isinstance(enum, type) and issubclass(enum, Enum)
+        return enum
+
+    def test_select_options_that_are_keywords_get_a_trailing_underscore(self) -> None:
+        enum = self.select_enum("None\nclass\nmro", reqd=1)
+
+        self.assertEqual({m.name: m.value for m in enum}, {"None_": "None", "class_": "class", "mro_": "mro"})
+
+    def test_select_options_starting_with_a_digit_get_a_leading_underscore(self) -> None:
+        enum = self.select_enum("1st\n2nd", reqd=1)
+
+        self.assertEqual({m.name: m.value for m in enum}, {"_1st": "1st", "_2nd": "2nd"})
+
+    def test_select_options_with_no_identifier_characters_are_named_option(self) -> None:
+        enum = self.select_enum("-\n😀", reqd=1)
+
+        self.assertEqual({m.name: m.value for m in enum}, {"Option2": "-", "Option": "😀"})
+
+    def test_select_options_whose_names_collide_are_numbered_and_the_last_keeps_the_name(self) -> None:
+        enum = self.select_enum("In Progress\nIn-Progress\nInProgress", reqd=1)
+
+        self.assertEqual(
+            {m.name: m.value for m in enum},
+            {"InProgress3": "In Progress", "InProgress2": "In-Progress", "InProgress": "InProgress"},
+        )
+
+    def test_repeated_select_options_are_one_member(self) -> None:
+        enum = self.select_enum("Open\nOpen\nClosed", reqd=1)
+
+        # An alias wouldn't show when iterating, only in __members__.
+        self.assertEqual(list(enum.__members__), ["Open", "Closed"])
+
+    def test_select_option_values_with_quotes_and_backslashes_are_kept_as_they_are(self) -> None:
+        options = ['Say "hi"', "It's", "A\\tB", "C:\\path\\", "Café"]
+
+        enum = self.select_enum("\n".join(options), reqd=1)
+
+        self.assertEqual([m.value for m in enum], options)
+
+    def test_required_select_with_no_options_is_an_empty_enum(self) -> None:
+        enum = self.select_enum("", reqd=1)
+
+        self.assertEqual(list(enum), [])
+
+    def test_select_that_is_not_required_has_an_empty_member(self) -> None:
+        enum = self.select_enum("\nOpen")
+
+        self.assertEqual({m.name: m.value for m in enum}, {"_Empty": "", "Open": "Open"})
+
     def test_geolocation_icon_and_signature_fields_are_typed(self) -> None:
         type_exporter = TypeExporter(self.field_types)
         type_exporter.export_types()
@@ -399,27 +470,48 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertEqual(type_exporter.controller_path.read_text(), before)
         self.assertFalse(type_exporter.types_file_path.exists())
 
-    def test_enum_code_that_does_not_parse_is_not_written(self) -> None:
-        name = "Types Exporter Test DocType"
-        TypeExporter(frappe.get_doc("DocType", name)).export_types()
-        doctype = frappe.get_doc("DocType", name)
-        # "1st" becomes an Enum member name, which isn't a valid Python identifier.
+    @contextmanager
+    def select_field_that_cannot_be_exported(self) -> Iterator[tuple[Document, TypeExporter]]:
+        """Adds a Select field whose Enum doesn't parse, and restores the DocType and its files after."""
+        TypeExporter(self.doctype).export_types()
+        doctype = frappe.get_doc("DocType", self.doctype.name)
         doctype.append(
             "fields",
-            {"fieldname": "rank", "fieldtype": "Select", "label": "Rank", "options": "1st\n2nd", "reqd": 1},
+            {"fieldname": "rank", "fieldtype": "Select", "label": "Rank", "options": "First", "reqd": 1},
         )
         type_exporter = TypeExporter(doctype)
-        controller_before = type_exporter.controller_path.read_text()
-        enums_before = type_exporter.types_file_path.read_text()
+        controller_before, enums_before = read_files(type_exporter)
         try:
-            with self.assertRaisesRegex(Exception, "Failed to generate valid code"):
-                type_exporter.export_types()
-
-            self.assertEqual(type_exporter.controller_path.read_text(), controller_before)
-            self.assertEqual(type_exporter.types_file_path.read_text(), enums_before)
+            # Every option name is a valid identifier, so force one that isn't.
+            with patch.object(TypeExporter, "_build_select_option_name", return_value="not valid"):
+                yield doctype, type_exporter
         finally:
+            saved = frappe.get_doc("DocType", self.doctype.name)
+            if any(field.fieldname == "rank" for field in saved.fields):
+                saved.fields = [field for field in saved.fields if field.fieldname != "rank"]
+                saved.save()
             type_exporter.controller_path.write_text(controller_before)
             type_exporter.types_file_path.write_text(enums_before)
+
+    def test_enum_code_that_does_not_parse_is_not_written(self) -> None:
+        with self.select_field_that_cannot_be_exported() as (_, type_exporter):
+            before = read_files(type_exporter)
+
+            with self.assertRaisesRegex(TypeExportError, "Failed to generate valid code"):
+                type_exporter.export_types()
+
+            self.assertEqual(read_files(type_exporter), before)
+
+    def test_saving_a_doctype_warns_instead_of_failing_when_its_types_cannot_be_exported(self) -> None:
+        with self.select_field_that_cannot_be_exported() as (doctype, type_exporter):
+            before = read_files(type_exporter)
+
+            with patch("frappe.msgprint") as msgprint:
+                doctype.save()
+
+            self.assertTrue(frappe.db.exists("DocField", {"parent": doctype.name, "fieldname": "rank"}))
+            msgprint.assert_any_call("Failed to export python type hints", alert=True)
+            self.assertEqual(read_files(type_exporter), before)
 
 
 class TestFieldTypes(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
