@@ -13,6 +13,7 @@
 
 ### Changed
 
+- The type exporter writes each Select Enum as a `StrEnum`, not `(str, Enum)`, so `str()` and f-strings give a member's value, `Open`, as they do for the string a loaded document holds, instead of `Status.Open`. An existing Enum file changes the next time its DocType is saved.
 - The `avoid-frappe-get-all` and `avoid-frappe-sendmail` Semgrep rules no longer autofix. Rewriting `frappe.get_all` to `frappe.get_list` adds permission checks, so a background job or Guest request could get fewer rows. Rewriting `frappe.sendmail` to `espresso.sendmail` left the import and the required `sender` out, and kept `reference_doctype` and `reference_name`, which make `espresso.sendmail` raise. The rule messages now say what to change by hand.
 - The `avoid-frappe-db-set-value` message gives the real differences: neither `frappe.db.set_value` nor `doc.db_set` validates or commits, but `db_set` updates the loaded document, runs its `on_change` hooks and raises `DoesNotExistError` for a missing document. It no longer recommends `update_modified=False`.
 - The type exporter no longer runs ruff on the files it writes. When ruff was installed in the bench's environment, `ruff format` and `ruff check --fix` ran over the whole controller with the app's ruff settings, or ruff's defaults if it had none: they could delete imports, rewrite annotations and turn a tab-indented controller into a space-indented one. It now changes only its two generated blocks and writes the same files on every bench. Where ruff wasn't installed, its output is unchanged.

@@ -57,7 +57,7 @@ select_enum_block_template = """{declaration}
 
 doctype_types_file_template = """# This file is auto-generated. Do not modify anything in this file.
 
-from enum import Enum
+from enum import StrEnum
 
 
 {enum_definitions}"""
@@ -324,7 +324,7 @@ class TypeExporter:
         # json.dumps writes a double-quoted string literal Python reads back unchanged.
         members = [f"{names[value]} = {json.dumps(value, ensure_ascii=False)}" for value in values]
         return enum_name, select_enum_block_template.format(
-            declaration=f"class {enum_name}(str, Enum):",
+            declaration=f"class {enum_name}(StrEnum):",
             fields=textwrap.indent("\n".join(members or ["pass"]), self.indent),
         )
 

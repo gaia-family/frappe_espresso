@@ -8,7 +8,7 @@ DocType writes its files only in developer mode, so the test site needs `develop
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 import os
 from pathlib import Path
 import shutil
@@ -288,7 +288,7 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertIn('\tOptionOne = "Option 1"\n', enums)
         self.assertIn('\tYesconfirmed = "Yes (confirmed)"\n', enums)
 
-    def select_enum(self, options: str, reqd: int = 0) -> type[Enum]:
+    def select_enum(self, options: str, reqd: int = 0) -> type[StrEnum]:
         """Builds the Enum of a Select field with these options, and runs its code."""
         doctype = frappe.get_doc("DocType", self.doctype.name)
         field = doctype.append(
@@ -296,9 +296,9 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         )
         enum_name, code = TypeExporter(doctype)._build_select_enum(field)
         namespace: dict[str, Any] = {}
-        exec(f"from enum import Enum\n{code}", namespace)
+        exec(f"from enum import StrEnum\n{code}", namespace)
         enum = namespace[enum_name]
-        assert isinstance(enum, type) and issubclass(enum, Enum)
+        assert isinstance(enum, type) and issubclass(enum, StrEnum)
         return enum
 
     def test_select_options_that_are_keywords_get_a_trailing_underscore(self) -> None:
@@ -347,6 +347,12 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
 
         self.assertEqual({m.name: m.value for m in enum}, {"_Empty": "", "Open": "Open"})
 
+    def test_select_members_format_as_their_value(self) -> None:
+        # A loaded document holds the plain value, so a member assigned before save prints the same.
+        member = self.select_enum("In Progress", reqd=1)["InProgress"]
+
+        self.assertEqual([str(member), f"{member}"], ["In Progress"] * 2)
+
     def test_geolocation_icon_and_signature_fields_are_typed(self) -> None:
         type_exporter = TypeExporter(self.field_types)
         type_exporter.export_types()
@@ -375,7 +381,7 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
                 self.assertIn("\t\tnote: str | None\n", code)
                 if enum_name:
                     self.assertIn(f"\t\tstatus: {enum_name}\n", code)
-                    self.assertIn(f"class {enum_name}(str, Enum):", type_exporter.types_file_path.read_text())
+                    self.assertIn(f"class {enum_name}(StrEnum):", type_exporter.types_file_path.read_text())
 
     def test_keyword_fieldnames_are_left_out(self) -> None:
         doctype = frappe.get_doc("DocType", self.doctype_with_link.name)
