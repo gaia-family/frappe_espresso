@@ -2,10 +2,15 @@ rules:
   - id: avoid-frappe-db-set-value
     pattern: frappe.db.set_value(...)
     message: |
-      Avoid `frappe.db.set_value()`, which writes the column directly. Load the document
-      with `espresso.get_doc()` or `espresso.get_doc_or_none()` and save the field with
-      `doc.db_set("field", value, update_modified=False)`, which goes through the document
-      layer and stays inside the current transaction.
-      For a genuine exception, add a `# nosemgrep` comment on that line.
+      Avoid `frappe.db.set_value()`. Load the document with `espresso.get_doc()` or
+      `espresso.get_doc_or_none()` and write the field with `doc.db_set("field", value)`.
+      Both write the row without validation, permission checks or a Version record, and
+      neither commits. `db_set` also updates the loaded document and runs its
+      `before_change` and `on_change` methods, so `on_change` doc_events hooks,
+      "Value Change" notifications and `on_change` webhooks see the change. A missing
+      document raises `DoesNotExistError` instead of silently updating nothing. When
+      validation should run, set the field and call `doc.save()`.
+      For a genuine exception, such as updating many rows by filters, add a
+      `# nosemgrep` comment on that line.
     languages: [python]
     severity: ERROR
