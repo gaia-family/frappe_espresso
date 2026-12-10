@@ -184,6 +184,7 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
 
         communication_doc = frappe.get_doc("Communication", self.communication_name())
         self.assertEqual(communication_doc.has_attachment, 1)
+        self.assertEqual(communication_doc.modified, communication_doc.creation)
         files = self.communication_files()
         self.assertEqual([(f.file_name, f.is_private) for f in files], [("receipt.txt", 1)])
 
@@ -525,13 +526,28 @@ class TestSendmailFailure(FrappeTestCase):  # type: ignore[misc] # Class cannot 
         ]
 
         with (
-            patch.dict(frappe.local.conf, {"max_file_size": 10}),
+            patch("frappe.core.api.file.get_max_file_size", return_value=10),
             self.assertRaises(MaxFileSizeReachedError),
         ):
             self.send(attachments)
 
         self.assert_nothing_left()
         mock_sendmail.assert_not_called()
+
+    @patch("frappe.sendmail", side_effect=frappe.ValidationError("Sending failed"))
+    def test_failure_as_guest_deletes_the_communication(self, mock_sendmail: Mock) -> None:
+        missing = frappe._dict(doctype="Espresso Test Note", name="does-not-exist")
+
+        for timeline_link_documents in (None, [missing]):
+            with self.subTest(timeline_link_documents=timeline_link_documents):
+                frappe.set_user("Guest")
+                try:
+                    with self.assertRaises(frappe.ValidationError):
+                        self.send(timeline_link_documents=timeline_link_documents)
+                finally:
+                    frappe.set_user("Administrator")
+
+                self.assert_nothing_left()
 
     @patch.object(mail, "logger")
     def test_database_error_in_the_send(self, logger: Mock) -> None:

@@ -238,7 +238,9 @@ def sendmail(
             # Added here rather than by make_communication, so that the Communication is
             # deleted when one fails, such as an attachment over the size limit.
             if attachments:
-                frappe.db.set_value("Communication", communication, "has_attachment", 1)  # nosemgrep
+                frappe.db.set_value(  # nosemgrep
+                    "Communication", communication, "has_attachment", 1, update_modified=False
+                )
                 add_attachments(communication, attachments)
 
             # A new dict, so the caller's args are left as they were.
