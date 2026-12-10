@@ -37,18 +37,24 @@ class TypeExportError(Exception):
 EXPORT_TYPES_HOOK: Final = "espresso_export_types"
 field_template = "{field}: {type}"
 
+# `fmt: off` keeps formatters such as ruff and Black from rewrapping the generated code,
+# which the next export would write back.
 type_code_block_template = """# begin: auto-generated types
 # This code is auto-generated. Do not modify anything in this block.
+# fmt: off
 
 if TYPE_CHECKING:{imports}{fields}{espresso_code_block}
+# fmt: on
 # end: auto-generated types"""
 
 global_imports_block_template = """# isort: off
 # begin: global imports
 # This code is auto-generated. Do not modify anything in this block.
+# fmt: off
 
 {global_imports}
 
+# fmt: on
 # end: global imports
 # isort: on"""
 

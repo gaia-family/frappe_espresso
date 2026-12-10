@@ -29,6 +29,12 @@ jobs:
         run: ruff check .
       - name: Ruff format
         run: ruff format --check .
+      - name: Ruff format leaves the exporter's generated blocks alone
+        # The tests check that the exporter writes these files exactly. They're tab-indented,
+        # and ruff skips the excluded folder only when it's given a folder, not a file.
+        run: >-
+          ruff format --check --config 'format.indent-style="tab"'
+          tests/espresso_test_app/espresso_test_app/tests/types_exporter_test_files/expected_*_controller.py
       - name: Mypy
         run: mypy
 

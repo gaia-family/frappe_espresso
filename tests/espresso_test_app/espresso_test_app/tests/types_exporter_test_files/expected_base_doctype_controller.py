@@ -7,6 +7,7 @@ from frappe.model.document import Document
 # isort: off
 # begin: global imports
 # This code is auto-generated. Do not modify anything in this block.
+# fmt: off
 
 from datetime import date  # noqa
 from datetime import datetime  # noqa
@@ -20,6 +21,7 @@ from espresso_test_app.test_module.doctype.types_exporter_test_doctype.types_exp
 from espresso_test_app.test_module.doctype.types_exporter_test_doctype.types_exporter_test_doctype_types import TypesExporterTestDoctypeStatus  # noqa
 from typing import TYPE_CHECKING  # noqa
 
+# fmt: on
 # end: global imports
 # isort: on
 
@@ -27,6 +29,7 @@ from typing import TYPE_CHECKING  # noqa
 class TypesExporterTestDocType(Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
+	# fmt: off
 
 	if TYPE_CHECKING:
 		budget: float
@@ -46,5 +49,6 @@ class TypesExporterTestDocType(Document):
 		status: TypesExporterTestDoctypeStatus
 
 	_doctype: str = "Types Exporter Test DocType"
+	# fmt: on
 	# end: auto-generated types
 	pass
