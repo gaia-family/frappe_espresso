@@ -1,17 +1,40 @@
 # frappe-espresso
 
-Typed helpers for [Frappe](https://frappeframework.com): load, create and query documents as their own controller classes, and send emails that are logged as Communications.
+Typed helpers for [Frappe](https://frappeframework.com) apps. Load, create and query documents as their own controller classes, so type checkers and editors know each field's type:
 
-Tested with the first and latest releases of Frappe 15 (v15.0.0 and v15.128.0, on Python 3.11) and Frappe 16 (v16.0.0 and v16.61.0, on Python 3.14), on MariaDB. The latest release of each is also tested on Postgres.
+```python
+def days_until(day: datetime.date) -> int: ...
+
+
+# With Frappe, the document is untyped, so nothing checks its fields.
+note = frappe.get_doc("Note", "NOTE-0001")
+days_until(note.title)  # fails only when it runs
+
+# With frappe-espresso, it's a Note, whose fields the type exporter declares.
+note = espresso.get_doc(Note, "NOTE-0001")
+days_until(note.title)  # mypy: Argument 1 to "days_until" has incompatible type "str"; expected "date"
+```
+
+It also has:
+
+- a type exporter, which writes the field types into each DocType's controller when you save the DocType;
+- `sendmail`, which records every email it sends as a Communication;
+- Semgrep rules that flag untyped document loaders and a few risky Frappe calls.
+
+Tested with the first and latest releases of Frappe 15 (v15.0.0 and v15.128.0, on Python 3.11) and Frappe 16 (v16.0.0 and v16.61.0, on Python 3.14), on MariaDB. The latest release of each is also tested on Postgres. MIT licensed.
+
+Status: beta. Releases follow semantic versioning. Until 1.0, a minor release can change the API; the [changelog](CHANGELOG.md) lists each change under "Changed".
 
 ## Install
 
-Install it as a Frappe app, from your bench's folder:
+frappe-espresso is a Frappe app. From your bench's folder:
 
 ```bash
-bench get-app https://github.com/gaia-family/frappe_espresso
+bench get-app https://github.com/gaia-family/frappe_espresso --branch v0.2.0
 bench --site example.localhost install-app frappe_espresso
 ```
+
+Leave out `--branch` for the latest code on main.
 
 An app that uses it lists it in its `hooks.py`, so installing that app installs frappe-espresso first:
 
@@ -21,11 +44,7 @@ required_apps = ["gaia-family/frappe_espresso"]
 
 Frappe installs the app named after the slash. Write the organization too: before v15.99.0, Frappe looked up a bare app name on GitHub, under the frappe and erpnext organizations only, so `"frappe_espresso"` alone fails to install on those releases.
 
-frappe-espresso adds no DocTypes, so installing it changes nothing on the site. It can also be installed into the bench's virtualenv as a plain Python package, without installing it as an app:
-
-```bash
-./env/bin/pip install "frappe_espresso @ git+https://github.com/gaia-family/frappe_espresso@v0.1.1"
-```
+frappe-espresso adds no DocTypes, so installing it changes nothing on the site's data.
 
 ## Usage
 
@@ -101,18 +120,6 @@ Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frap
 
 See [CHANGELOG.md](CHANGELOG.md) for known issues.
 
-## Development
-
-```bash
-pip install -e ".[dev]"
-```
-
-```bash
-ruff check . && ruff format --check . && mypy
-semgrep --metrics=off --test --config frappe_espresso/semgrep semgrep_tests
-python scripts/check_semgrep_exclusions.py
-```
-
 ## Type exporter
 
 `frappe_espresso.types_exporter` writes a typed block into a DocType's controller each time the DocType is saved: a type for every field, an Enum for each Select field (in a `<doctype>_types.py` file next to the controller), and the `_doctype` attribute the document helpers need.
@@ -159,15 +166,9 @@ This finds the rules without importing the package, so it works in a lint job th
 
 Some rules skip `patches/`, `commands/` and test files. Semgrep skips `tests/` folders by default unless your project has its own `.semgrepignore`.
 
-## Tests
+## Contributing
 
-The tests need a Frappe site, so they live in a small Frappe app, [`tests/espresso_test_app`](tests/espresso_test_app), with DocTypes made for testing. CI (`.github/workflows/tests.yml`) builds a bench for each of those Frappe releases. On each, it installs this package and the test app on a fresh site and runs:
-
-```bash
-bench --site test.localhost run-tests --app espresso_test_app
-```
-
-To run them on an existing bench, link the test app into `apps/`, install both packages into the bench's virtualenv, add `espresso_test_app` to `sites/apps.txt`, then install the app on a test site with `allow_tests` set and turn on `developer_mode` (the type exporter tests create DocTypes). The steps in the workflow show each command.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up and run the tests. To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 
