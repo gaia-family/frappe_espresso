@@ -11,7 +11,6 @@ import ast
 import inspect
 from keyword import iskeyword
 from pathlib import Path
-import re
 import textwrap
 import tokenize
 from typing import Any, Final
@@ -146,7 +145,6 @@ class TypeExporter:
         # The controller's own class name: Frappe drops spaces and hyphens from the DocType name.
         class_name = self.controller.__name__
 
-        class_definition = f"class {class_name}("  # )
         code = self.controller_path.read_text()
 
         first_line, *_, last_line = new_code.splitlines()
@@ -155,11 +153,9 @@ class TypeExporter:
             existing_block_end = code.find(last_line) + len(last_line)
 
             code = code[:existing_block_start] + new_code + code[existing_block_end:]
-        elif class_definition in code:  # Add just after class definition
-            # Regex by default will only match till line ends, span end is when we need to stop
-            if class_def := re.search(rf"class {class_name}\(.*", code):  # )
-                class_definition_end = class_def.span()[1] + 1
-                code = code[:class_definition_end] + new_code + "\n" + code[class_definition_end:]
+        # Add after the class line.
+        elif (class_body_start := _class_body_start(code, class_name)) is not None:
+            code = code[:class_body_start] + new_code + "\n" + code[class_body_start:]
 
         first_line, *_, last_line = new_global_imports_code.splitlines()
 
@@ -168,12 +164,12 @@ class TypeExporter:
             existing_block_end = code.find(last_line) + len(last_line)
 
             code = code[:existing_block_start] + new_global_imports_code + code[existing_block_end:]
-        else:  # Add at the beginning of the file
-            last_import_index = max(
-                match.end()
-                for match in re.finditer(r"^import .+|^from .+ import .+|^logger = .+", code, re.MULTILINE)
-            )
-            code = code[:last_import_index] + "\n\n" + new_global_imports_code + code[last_import_index:]
+        # Add after the imports.
+        elif (imports_end := _imports_end(code, class_name)) is not None:
+            if imports_end:
+                code = code[:imports_end] + "\n\n" + new_global_imports_code + code[imports_end:]
+            else:  # Nothing above: the code starts with the class, so the block goes on its own lines.
+                code = new_global_imports_code + "\n\n\n" + code
 
         if self._validate_code(code):
             self.controller_path.write_text(code)
@@ -395,6 +391,78 @@ class TypeExporter:
                         # If someone really needs it, add support via hooks.
                         self.indent = " " * 4
                     break
+
+
+def _line_offset(code: str, line: int) -> int:
+    """The offset in `code` where 1-based `line` starts, or where the code ends after its last line."""
+    return sum(len(text) for text in code.splitlines(keepends=True)[: line - 1])
+
+
+def _line_end(code: str, line: int) -> int:
+    """The offset where 1-based `line` ends, before its newline."""
+    text = code.splitlines(keepends=True)[line - 1]
+    return _line_offset(code, line) + len(text.rstrip("\r\n"))
+
+
+def _find_class(tree: ast.Module, class_name: str) -> ast.ClassDef | None:
+    return next(
+        (node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == class_name), None
+    )
+
+
+def _class_body_start(code: str, class_name: str) -> int | None:
+    """The offset of the line after the `class ...:` line, which can span several lines.
+
+    None when the code doesn't parse or has no such class at its top level.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return None
+    if not (class_def := _find_class(tree, class_name)):
+        return None
+    # The header ends at the first colon outside brackets, from the `class` keyword on.
+    depth = 0
+    for token in tokenize.generate_tokens(iter(code.splitlines(keepends=True)).__next__):
+        if token.start[0] < class_def.lineno or token.type != tokenize.OP:
+            continue
+        if token.string in "([{":
+            depth += 1
+        elif token.string in ")]}":
+            depth -= 1
+        elif token.string == ":" and depth == 0:
+            return _line_offset(code, token.end[0] + 1)
+    return None
+
+
+def _imports_end(code: str, class_name: str) -> int | None:
+    """The offset where the global imports go: the end of the last top-level import above the
+    controller's class, or of the module docstring when there is no import, or 0.
+
+    Imports below the class are left out, since the class uses what's imported here.
+    None when the code doesn't parse.
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return None
+    class_def = _find_class(tree, class_name)
+    above_class = [node for node in tree.body if not class_def or node.lineno < class_def.lineno]
+    imports = [node for node in above_class if isinstance(node, ast.Import | ast.ImportFrom)]
+    last: ast.stmt
+    if imports:
+        last = imports[-1]
+    elif (
+        above_class
+        and isinstance(above_class[0], ast.Expr)
+        and isinstance(above_class[0].value, ast.Constant)
+        and isinstance(above_class[0].value.value, str)
+    ):
+        last = above_class[0]
+    else:
+        return 0
+    assert last.end_lineno is not None
+    return _line_end(code, last.end_lineno)
 
 
 def doctype_on_update(doc: Any, method: str | None = None) -> None:

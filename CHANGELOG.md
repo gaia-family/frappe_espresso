@@ -24,6 +24,7 @@
 
 - The type exporter handles DocType names with hyphens, such as "Pre-Check". It looked for the controller class with only the spaces removed, so it silently wrote no field types. A Select field with a generic name, such as `status`, got an Enum name with a hyphen in it, so the export failed.
 - The type exporter writes types for `Geolocation`, `Icon` and `Signature` fields, as `str`. It left these fields out of the generated types before.
+- The first export into a controller works with any layout. The exporter now reads the controller with Python's parser to find where the imports end and where the class line ends. It used to match the first line of each, so the export failed when the last import or the class line ran over several lines, put the imports below the class when a module had an import after it (the controller then raised `NameError` when imported), and raised `ValueError` for a controller with no imports. A `logger = ...` line no longer counts as an import, so the imports go above it.
 - `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
 
 ### Documentation
