@@ -9,6 +9,7 @@ Design goal:
 
 import ast
 import inspect
+import json
 from keyword import iskeyword
 from pathlib import Path
 import textwrap
@@ -25,6 +26,12 @@ import structlog
 from frappe_espresso.field_types import NON_NULLABLE_TYPES, TYPES_DICT
 
 logger = structlog.get_logger(__name__)
+
+
+class TypeExportError(Exception):
+    """The exporter generated code that does not parse, so it wrote nothing."""
+
+
 # The hook an app sets to True in its hooks.py to have the types of its DocTypes exported.
 EXPORT_TYPES_HOOK: Final = "espresso_export_types"
 field_template = "{field}: {type}"
@@ -83,7 +90,7 @@ class TypeExporter:
         # Check the Enum file before writing anything, so a bad Select option leaves both
         # the controller and the Enum file as they were.
         if self.enum_definitions and not self._validate_code(self._enum_file_content()):
-            raise Exception(f"Failed to generate valid code while exporting types for {self.doctype}")
+            raise TypeExportError(f"Failed to generate valid code while exporting types for {self.doctype}")
         self._replace_or_add_code(new_code, new_global_imports_code)
         self._export_enums()
         self._run_ruff()
@@ -174,7 +181,7 @@ class TypeExporter:
         if self._validate_code(code):
             self.controller_path.write_text(code)
         else:
-            raise Exception(f"Failed to generate valid code while exporting types for {self.doctype}")
+            raise TypeExportError(f"Failed to generate valid code while exporting types for {self.doctype}")
 
     def _generate_code(self) -> str:
         self.field_types["name"] = "str"
@@ -296,7 +303,15 @@ class TypeExporter:
         cleaned_option = formatted_option.strip()
         for char in invalid_chars:
             cleaned_option = cleaned_option.replace(char, "")
-        return cleaned_option.replace(" ", "").replace("_", "").replace("-", "")
+        name = cleaned_option.replace(" ", "").replace("_", "").replace("-", "")
+        # Keep only characters a Python identifier can hold.
+        name = "".join(char for char in name if f"x{char}".isidentifier()) or "Option"
+        if name[0].isdigit():
+            name = f"_{name}"
+        # `mro` is a keyword to Enum, which refuses it as a member name.
+        if iskeyword(name) or name == "mro":
+            name = f"{name}_"
+        return name
 
     def _build_select_enum_name(self, field: DocField) -> str:
         # List of generic names that might need prefixing
@@ -330,26 +345,27 @@ class TypeExporter:
             field.options = ""
 
         raw_options = [option.strip() for option in field.options.split("\n")]  # nosemgrep
-        options = {}
+        values: list[str] = []
         for option in raw_options:
-            # We only want to represent empty string as _Empty if the field is not required
-            # If it's not required, then it should never be set to the empty value.
-            # Represent empty string as _Empty
-            if option == "":
-                if not field.reqd:
-                    options["_Empty"] = ""
-                else:
-                    continue
-            else:
-                options[self._build_select_option_name(option)] = option
+            # A required field can't be empty, so it gets no `_Empty` member.
+            if option == "" and field.reqd:
+                continue
+            # A repeated option would only be an alias.
+            if option not in values:
+                values.append(option)
+        # Options whose names collide are numbered; the last keeps the plain name.
+        names: dict[str, str] = {}
+        for value in reversed(values):
+            name = "_Empty" if value == "" else self._build_select_option_name(value)
+            unique_name, number = name, 2
+            while unique_name in names.values():
+                unique_name, number = f"{name}{number}", number + 1
+            names[value] = unique_name
+        # json.dumps writes a double-quoted string literal Python reads back unchanged.
+        members = [f"{names[value]} = {json.dumps(value, ensure_ascii=False)}" for value in values]
         return enum_name, select_enum_block_template.format(
             declaration=f"class {enum_name}(str, Enum):",
-            fields=textwrap.indent(
-                "\n".join(
-                    [f'{option_name} = "{option_value}"' for option_name, option_value in options.items()]
-                ),
-                self.indent,
-            ),
+            fields=textwrap.indent("\n".join(members or ["pass"]), self.indent),
         )
 
     def _generic_parameters(self, field: DocField) -> str | None:
@@ -466,6 +482,13 @@ def _imports_end(code: str, class_name: str) -> int | None:
 
 
 def doctype_on_update(doc: Any, method: str | None = None) -> None:
+    # As Frappe's own exporter: only where Frappe writes DocType files itself (developer mode,
+    # or allow_doctype_export), and not while it syncs DocTypes from their JSON, as
+    # install-app, migrate and reload_doc do.
+    if not (frappe.conf.developer_mode or frappe.flags.allow_doctype_export):
+        return
+    if frappe.flags.in_import:
+        return
     command_ctx = click.get_current_context(silent=True)
     if command_ctx and command_ctx.command.name == "migrate":
         return
@@ -477,8 +500,13 @@ def export_types_if_enabled(doc: Any, method: str | None = None) -> None:
 
     frappe_espresso's hooks.py runs this each time any DocType is saved.
     """
-    if _app_exports_types(doc):
+    if not _app_exports_types(doc):
+        return
+    try:
         doctype_on_update(doc, method)
+    except TypeExportError as e:
+        # The save goes through; _validate_code has already alerted the developer.
+        logger.warning("espresso.types_export_failed", doctype=doc.name, error=str(e))
 
 
 def _app_exports_types(doc: Any) -> bool:

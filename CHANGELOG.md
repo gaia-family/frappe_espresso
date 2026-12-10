@@ -13,6 +13,7 @@
 
 ### Changed
 
+- The type exporter only runs in developer mode, or with `frappe.flags.allow_doctype_export` set, and not while Frappe syncs DocTypes from their JSON files, as Frappe's own exporter does. Before, it skipped only `bench migrate`, so `bench install-app` rewrote the controller of every DocType it installed, even outside developer mode.
 - The distribution is named `frappe_espresso`, the name bench gives the app's folder. pip treats `frappe-espresso` and `frappe_espresso` as the same name, so existing requirements still work.
 - The package moved from `src/frappe_espresso` to `frappe_espresso` at the root of the repository, where bench looks for an app's `hooks.py`. The Semgrep rules are now at `frappe_espresso/semgrep`.
 - `get_doc_or_none` no longer mutes all of Frappe's messages while it loads. For a missing document, it removes only the messages the failed load added, which include "not found", since a missing document isn't an error there. Other messages now reach the user as they do with `get_doc`: a user without read permission sees the permission error's message, which was hidden before.
@@ -24,6 +25,8 @@
 
 - The type exporter handles DocType names with hyphens, such as "Pre-Check". It looked for the controller class with only the spaces removed, so it silently wrote no field types. A Select field with a generic name, such as `status`, got an Enum name with a hyphen in it, so the export failed.
 - The type exporter writes types for `Geolocation`, `Icon` and `Signature` fields, as `str`. It left these fields out of the generated types before.
+- The type exporter writes a valid Enum for any Select options. Some made the export fail or changed their value: keywords, leading digits, options with no letters or digits, quotes, backslashes, and an empty required Select. Options whose names came out the same, such as `In Progress` and `In-Progress`, kept only the last one; the others are now numbered (`InProgress2`), and the last keeps its name and value.
+- A failed type export no longer fails the DocType save. The exporter shows an alert, logs a warning and leaves the files as they were. Calling `TypeExporter.export_types()` directly raises `TypeExportError`.
 - The first export into a controller works with any layout. The exporter now reads the controller with Python's parser to find where the imports end and where the class line ends. It used to match the first line of each, so the export failed when the last import or the class line ran over several lines, put the imports below the class when a module had an import after it (the controller then raised `NameError` when imported), and raised `ValueError` for a controller with no imports. A `logger = ...` line no longer counts as an import, so the imports go above it.
 - `sendmail` no longer adds `tracking_pixel` to the `args` dict the caller passed in. It sends a copy with the tracking pixel added, so a dict reused for several emails no longer carries the last email's pixel.
 
