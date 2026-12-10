@@ -351,15 +351,13 @@ class TypeExporter:
         raw_options = [option.strip() for option in field.options.split("\n")]  # nosemgrep
         values: list[str] = []
         for option in raw_options:
-            # A field that isn't required can be empty, so the empty option is a member, `_Empty`.
+            # A required field can't be empty, so it gets no `_Empty` member.
             if option == "" and field.reqd:
                 continue
-            # A repeated option would be an alias of the first member, not a member of its own.
+            # A repeated option would only be an alias.
             if option not in values:
                 values.append(option)
-        # Options that only differ in what the name drops ("In Progress", "In-Progress") are
-        # numbered, so each stays a member. The last keeps the plain name, as when the last one
-        # was the only member.
+        # Options whose names collide are numbered; the last keeps the plain name.
         names: dict[str, str] = {}
         for value in reversed(values):
             name = "_Empty" if value == "" else self._build_select_option_name(value)
@@ -367,9 +365,8 @@ class TypeExporter:
             while unique_name in names.values():
                 unique_name, number = f"{name}{number}", number + 1
             names[value] = unique_name
-        options = {names[value]: value for value in values}
         # json.dumps writes a double-quoted string literal Python reads back unchanged.
-        members = [f"{name} = {json.dumps(value, ensure_ascii=False)}" for name, value in options.items()]
+        members = [f"{names[value]} = {json.dumps(value, ensure_ascii=False)}" for value in values]
         return enum_name, select_enum_block_template.format(
             declaration=f"class {enum_name}(str, Enum):",
             fields=textwrap.indent("\n".join(members or ["pass"]), self.indent),
@@ -440,8 +437,7 @@ def export_types_if_enabled(doc: Any, method: str | None = None) -> None:
     try:
         doctype_on_update(doc, method)
     except TypeExportError as e:
-        # The DocType still saves, and its controller and Enum file stay as they were.
-        # _validate_code has already told the developer.
+        # The save goes through; _validate_code has already alerted the developer.
         logger.warning("espresso.types_export_failed", doctype=doc.name, error=str(e))
 
 

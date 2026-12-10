@@ -5,6 +5,8 @@ exporter's output with the expected files in `types_exporter_test_files`. Creati
 DocType writes its files only in developer mode, so the test site needs `developer_mode` set.
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from enum import Enum
 import os
@@ -48,6 +50,10 @@ def simple_doctype(name: str, fields: list[dict[str, Any]], **properties: Any) -
     if not properties.get("istable"):
         conf["permissions"] = PERMISSIONS
     return conf | properties
+
+
+def read_files(type_exporter: TypeExporter) -> tuple[str, str]:
+    return type_exporter.controller_path.read_text(), type_exporter.types_file_path.read_text()
 
 
 def insert_doctype(conf: dict[str, Any]) -> Document:
@@ -464,55 +470,48 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         self.assertEqual(type_exporter.controller_path.read_text(), before)
         self.assertFalse(type_exporter.types_file_path.exists())
 
-    def test_enum_code_that_does_not_parse_is_not_written(self) -> None:
-        name = "Types Exporter Test DocType"
-        TypeExporter(frappe.get_doc("DocType", name)).export_types()
-        doctype = frappe.get_doc("DocType", name)
+    @contextmanager
+    def select_field_that_cannot_be_exported(self) -> Iterator[tuple[Document, TypeExporter]]:
+        """Adds a Select field whose Enum doesn't parse, and restores the DocType and its files after."""
+        TypeExporter(self.doctype).export_types()
+        doctype = frappe.get_doc("DocType", self.doctype.name)
         doctype.append(
             "fields",
             {"fieldname": "rank", "fieldtype": "Select", "label": "Rank", "options": "First", "reqd": 1},
         )
         type_exporter = TypeExporter(doctype)
-        controller_before = type_exporter.controller_path.read_text()
-        enums_before = type_exporter.types_file_path.read_text()
-        # Every option name is a valid identifier, so force one that isn't.
-        bad_name = patch.object(TypeExporter, "_build_select_option_name", return_value="not valid")
+        controller_before, enums_before = read_files(type_exporter)
         try:
-            with bad_name, self.assertRaisesRegex(TypeExportError, "Failed to generate valid code"):
+            # Every option name is a valid identifier, so force one that isn't.
+            with patch.object(TypeExporter, "_build_select_option_name", return_value="not valid"):
+                yield doctype, type_exporter
+        finally:
+            saved = frappe.get_doc("DocType", self.doctype.name)
+            if any(field.fieldname == "rank" for field in saved.fields):
+                saved.fields = [field for field in saved.fields if field.fieldname != "rank"]
+                saved.save()
+            type_exporter.controller_path.write_text(controller_before)
+            type_exporter.types_file_path.write_text(enums_before)
+
+    def test_enum_code_that_does_not_parse_is_not_written(self) -> None:
+        with self.select_field_that_cannot_be_exported() as (_, type_exporter):
+            before = read_files(type_exporter)
+
+            with self.assertRaisesRegex(TypeExportError, "Failed to generate valid code"):
                 type_exporter.export_types()
 
-            self.assertEqual(type_exporter.controller_path.read_text(), controller_before)
-            self.assertEqual(type_exporter.types_file_path.read_text(), enums_before)
-        finally:
-            type_exporter.controller_path.write_text(controller_before)
-            type_exporter.types_file_path.write_text(enums_before)
+            self.assertEqual(read_files(type_exporter), before)
 
     def test_saving_a_doctype_warns_instead_of_failing_when_its_types_cannot_be_exported(self) -> None:
-        name = "Types Exporter Test DocType"
-        TypeExporter(frappe.get_doc("DocType", name)).export_types()
-        doctype = frappe.get_doc("DocType", name)
-        doctype.append(
-            "fields",
-            {"fieldname": "rank", "fieldtype": "Select", "label": "Rank", "options": "First", "reqd": 1},
-        )
-        type_exporter = TypeExporter(doctype)
-        controller_before = type_exporter.controller_path.read_text()
-        enums_before = type_exporter.types_file_path.read_text()
-        bad_name = patch.object(TypeExporter, "_build_select_option_name", return_value="not valid")
-        try:
-            with bad_name, patch("frappe.msgprint") as msgprint:
+        with self.select_field_that_cannot_be_exported() as (doctype, type_exporter):
+            before = read_files(type_exporter)
+
+            with patch("frappe.msgprint") as msgprint:
                 doctype.save()
 
-            self.assertTrue(frappe.db.exists("DocField", {"parent": name, "fieldname": "rank"}))
+            self.assertTrue(frappe.db.exists("DocField", {"parent": doctype.name, "fieldname": "rank"}))
             msgprint.assert_any_call("Failed to export python type hints", alert=True)
-            self.assertEqual(type_exporter.controller_path.read_text(), controller_before)
-            self.assertEqual(type_exporter.types_file_path.read_text(), enums_before)
-        finally:
-            doctype = frappe.get_doc("DocType", name)
-            doctype.fields = [field for field in doctype.fields if field.fieldname != "rank"]
-            doctype.save()
-            type_exporter.controller_path.write_text(controller_before)
-            type_exporter.types_file_path.write_text(enums_before)
+            self.assertEqual(read_files(type_exporter), before)
 
 
 class TestFieldTypes(FrappeTestCase):  # type: ignore[misc] # Class cannot subclass "FrappeTestCase" (has type "Any")
