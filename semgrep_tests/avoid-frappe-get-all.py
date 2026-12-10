@@ -1,3 +1,5 @@
+# The rule has no autofix, so avoid-frappe-get-all.fixed.py matches this file: the test fails
+# if a fix is added.
 import frappe
 
 # ruleid: avoid-frappe-get-all

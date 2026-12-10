@@ -13,6 +13,7 @@
 
 ### Changed
 
+- The `avoid-frappe-get-all` and `avoid-frappe-sendmail` Semgrep rules no longer autofix. Rewriting `frappe.get_all` to `frappe.get_list` adds permission checks, so a background job or Guest request could get fewer rows. Rewriting `frappe.sendmail` to `espresso.sendmail` left the import and the required `sender` out, and kept `reference_doctype` and `reference_name`, which make `espresso.sendmail` raise. The rule messages now say what to change by hand.
 - The type exporter only runs in developer mode, or with `frappe.flags.allow_doctype_export` set, and not while Frappe syncs DocTypes from their JSON files, as Frappe's own exporter does. Before, it skipped only `bench migrate`, so `bench install-app` rewrote the controller of every DocType it installed, even outside developer mode.
 - The distribution is named `frappe_espresso`, the name bench gives the app's folder. pip treats `frappe-espresso` and `frappe_espresso` as the same name, so existing requirements still work.
 - The package moved from `src/frappe_espresso` to `frappe_espresso` at the root of the repository, where bench looks for an app's `hooks.py`. The Semgrep rules are now at `frappe_espresso/semgrep`.
