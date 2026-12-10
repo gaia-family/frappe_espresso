@@ -134,6 +134,45 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         self.assertEqual(communication_doc.cc, "cc1@example.com, cc2@example.com")
         self.assertEqual(communication_doc.bcc, "bcc@example.com")
 
+    def communication_files(self) -> list[Any]:
+        files: list[Any] = frappe.get_list(
+            "File",
+            filters={"attached_to_doctype": "Communication", "attached_to_name": self.communication_name()},
+            fields=["file_name", "is_private"],
+        )
+        return files
+
+    @patch("frappe.sendmail")
+    def test_communication_records_file_content_attachments(self, mock_sendmail: Mock) -> None:
+        attachments = [{"fname": "receipt.txt", "fcontent": b"Paid"}]
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            reference_document=self.note,
+            attachments=attachments,
+        )
+
+        communication_doc = frappe.get_doc("Communication", self.communication_name())
+        self.assertEqual(communication_doc.has_attachment, 1)
+        files = self.communication_files()
+        self.assertEqual([(f.file_name, f.is_private) for f in files], [("receipt.txt", 1)])
+        self.assertEqual(mock_sendmail.call_args.kwargs["attachments"], attachments)
+
+    @patch("frappe.sendmail")
+    def test_other_attachment_kinds_are_sent_but_not_saved_on_the_communication(
+        self, mock_sendmail: Mock
+    ) -> None:
+        attachments = [{"fid": "missing-file"}]
+        espresso.sendmail(
+            recipients="test@example.com",
+            sender=TEST_SENDER,
+            reference_document=self.note,
+            attachments=attachments,
+        )
+
+        self.assertEqual(self.communication_files(), [])
+        self.assertEqual(mock_sendmail.call_args.kwargs["attachments"], attachments)
+
     @patch("frappe.sendmail")
     @patch("frappe_espresso.mail.make_communication")
     def test_sendmail_without_communication(self, mock_make_communication: Mock, mock_sendmail: Mock) -> None:
@@ -285,6 +324,7 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
     @patch("frappe.sendmail")
     def test_sendmail_error_deletes_communication(self, mock_sendmail: Mock) -> None:
         mock_sendmail.side_effect = Exception("Email sending failed")
+        file_name = f"{frappe.generate_hash(length=12)}.txt"
 
         with self.assertRaises(Exception) as context:
             espresso.sendmail(
@@ -295,10 +335,12 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
                 reference_document=self.note,
                 add_communication=True,
                 communication_content="Test Communication Content",
+                attachments=[{"fname": file_name, "fcontent": b"Paid"}],
             )
 
         self.assertEqual(str(context.exception), "Email sending failed")
         self.assertIsNone(self.communication_name())
+        self.assertFalse(frappe.db.exists("File", {"file_name": file_name}))
         mock_sendmail.assert_called_once()
 
     @patch("frappe.sendmail")
