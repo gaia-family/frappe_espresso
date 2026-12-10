@@ -139,9 +139,9 @@ If the exporter can't write valid code, it shows an alert, logs a warning and le
 | --- | --- |
 | `use-espresso-get-doc` | `frappe.get_doc` (also as `frappe.model.document.get_doc`), `frappe.get_cached_doc`, `frappe.new_doc`, `frappe.get_last_doc` and `frappe.get_single`; use the typed helpers instead |
 | `document-doctype-string-enforcement` | A `Document` subclass without a string `_doctype` |
-| `avoid-frappe-sendmail` | `frappe.sendmail` and `frappe.email.sendmail`; use `espresso.sendmail` (autofix available for `frappe.sendmail`) |
+| `avoid-frappe-sendmail` | `frappe.sendmail` and `frappe.email.sendmail`; use `espresso.sendmail` |
 | `global-imports-must-end-with-noqa` | An import in the type exporter's generated imports block without `# noqa` |
-| `avoid-frappe-get-all` | `frappe.get_all`, which skips user permissions (autofix to `frappe.get_list`) |
+| `avoid-frappe-get-all` | `frappe.get_all`, which skips user permissions |
 | `avoid-frappe-db-commit` | `frappe.db.commit`, which ends the transaction early |
 | `avoid-frappe-db-set-value` | `frappe.db.set_value`, which skips the document's `on_change` hooks |
 

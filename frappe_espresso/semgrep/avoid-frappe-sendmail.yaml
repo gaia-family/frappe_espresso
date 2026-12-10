@@ -4,12 +4,17 @@ rules:
       - pattern: frappe.sendmail(...)
       # Where Frappe 16 defines it; `frappe.sendmail` is a re-export.
       - pattern: frappe.email.sendmail(...)
+    # No autofix: renaming the call isn't enough, as the message explains.
     message: |
-      Use `espresso.sendmail()` (`import frappe_espresso as espresso`) instead of
-      `frappe.sendmail()`. It also records the email as a Communication on the related
-      documents.
+      Use `espresso.sendmail()` instead of `frappe.sendmail()`. It also records the email as
+      a Communication on the related documents. Its arguments differ, so change the call by
+      hand:
+      - Add `import frappe_espresso as espresso`.
+      - Pass `sender`, such as "Example <noreply@example.com>". It is required and must not
+        be blank.
+      - Replace `reference_doctype` and `reference_name` with `reference_document=doc`.
+        Passing them raises `TypeError`.
+      - Pass every argument by keyword: from the fifth one on, the positional order differs
+        from `frappe.sendmail()`.
     languages: [python]
     severity: WARNING
-    fix-regex:
-      regex: frappe\.sendmail
-      replacement: espresso.sendmail
