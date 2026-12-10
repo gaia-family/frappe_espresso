@@ -160,7 +160,7 @@ Some rules skip `patches/`, `commands/` and test files. Semgrep skips `tests/` f
 
 ## Contributing
 
-Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, test and release. To report a security problem, see [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up and run the tests. To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 

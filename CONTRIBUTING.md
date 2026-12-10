@@ -31,7 +31,7 @@ bench --site test.localhost run-tests --app espresso_test_app
 To run them on your own bench:
 
 1. `bench get-app --soft-link /path/to/frappe_espresso`
-2. Link the test app into `apps/`, install it with `./env/bin/pip install -e apps/espresso_test_app`, and add `espresso_test_app` to `sites/apps.txt`. `bench get-app` only takes a repository root, so the test app is linked by hand.
+2. Link the test app into `apps/`, install it with `./env/bin/pip install -e apps/espresso_test_app`, and add `espresso_test_app` to `sites/apps.txt` (`bench get-app` takes only a repository root).
 3. `bench --site test.localhost install-app espresso_test_app`, which installs frappe-espresso first, since the test app lists it in `required_apps`.
 4. `bench --site test.localhost set-config allow_tests true` and `bench set-config -g developer_mode 1`. The type exporter tests create DocTypes, which Frappe writes to disk only in developer mode.
 
