@@ -398,6 +398,13 @@ class TypeExporter:
 
 
 def doctype_on_update(doc: Any, method: str | None = None) -> None:
+    # As Frappe's own exporter: only where Frappe writes DocType files itself (developer mode,
+    # or allow_doctype_export), and not while it syncs DocTypes from their JSON, as
+    # install-app, migrate and reload_doc do.
+    if not (frappe.conf.developer_mode or frappe.flags.allow_doctype_export):
+        return
+    if frappe.flags.in_import:
+        return
     command_ctx = click.get_current_context(silent=True)
     if command_ctx and command_ctx.command.name == "migrate":
         return

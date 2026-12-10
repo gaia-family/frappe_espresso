@@ -125,7 +125,7 @@ frappe-espresso registers the DocType hook itself, so it runs for every DocType 
 
 If your `hooks.py` sets `export_python_type_annotations = True`, remove it or set it to `False`. That setting turns on Frappe's own type export, which writes the same `# begin: auto-generated types` block in the controller, so the two exporters would overwrite each other. Apps made with `bench new-app` leave it off.
 
-The exporter skips `bench migrate`. It formats the files it writes with ruff when ruff is installed in the bench's environment, and logs a warning otherwise.
+Like Frappe's own exporter, it only runs in developer mode (or with `frappe.flags.allow_doctype_export` set), and not while Frappe syncs DocTypes from their JSON files, as `bench install-app`, `bench migrate` and `reload_doc` do. It formats the files it writes with ruff when ruff is installed in the bench's environment, and logs a warning otherwise.
 
 ## Lint rules
 
