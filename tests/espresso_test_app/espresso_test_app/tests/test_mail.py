@@ -1,5 +1,7 @@
 """Tests for frappe_espresso.mail."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import inspect
 import re
 from typing import Any, Final
@@ -21,6 +23,28 @@ from frappe_espresso.mail import OPTION_FIRST_RELEASES, SendmailOptions
 TEST_SENDER: Final = "Example <noreply@example.com>"
 TEST_USER: Final = "espresso-sender@example.com"
 PIXEL_PATH: Final = "/api/method/frappe.core.doctype.communication.email.mark_email_as_seen?name="
+
+
+def one_base_url() -> str:
+    return "https://one.example.com"
+
+
+def two_base_url() -> str:
+    return "https://two.example.com"
+
+
+@contextmanager
+def tracking_hook(*providers: str) -> Iterator[None]:
+    """Make `frappe.get_hooks` return these providers for the tracking base URL hook."""
+    get_hooks = frappe.get_hooks
+
+    def patched(hook: str | None = None, *args: Any, **kwargs: Any) -> Any:
+        if hook == mail.TRACKING_BASE_URL_HOOK:
+            return [f"{__name__}.{provider}" for provider in providers]
+        return get_hooks(hook, *args, **kwargs)
+
+    with patch("frappe.get_hooks", patched):
+        yield
 
 
 def make_note() -> EspressoTestNote:
@@ -46,7 +70,6 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         self.note = make_note()
 
     def tearDown(self) -> None:
-        espresso.set_tracking_base_url(None)
         frappe.set_user("Administrator")
         super().tearDown()
 
@@ -357,33 +380,51 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         )
 
     @patch("frappe.sendmail")
-    def test_tracking_pixel_uses_configured_base_url(self, mock_sendmail: Mock) -> None:
-        espresso.set_tracking_base_url(lambda: "https://hooks.example.com")
-
-        self.trigger_sendmail_with_communication()
+    def test_tracking_pixel_uses_the_hooks_base_url(self, mock_sendmail: Mock) -> None:
+        with tracking_hook("one_base_url"):
+            self.trigger_sendmail_with_communication()
 
         communication = self.communication_name()
         self.assertEqual(
             mock_sendmail.call_args.kwargs["args"]["tracking_pixel"],
-            f"https://hooks.example.com{PIXEL_PATH}{communication}",
+            f"https://one.example.com{PIXEL_PATH}{communication}",
         )
 
     @patch("frappe.sendmail")
-    def test_tracking_base_url_is_read_for_each_email(self, mock_sendmail: Mock) -> None:
-        base_url = "https://one.example.com"
-        espresso.set_tracking_base_url(lambda: base_url)
-        self.trigger_sendmail_with_communication()
-        first = self.communication_name()
+    def test_last_installed_apps_tracking_hook_wins(self, mock_sendmail: Mock) -> None:
+        with tracking_hook("one_base_url", "two_base_url"):
+            self.trigger_sendmail_with_communication()
 
-        base_url = "https://two.example.com"
-        self.note = make_note()
-        self.trigger_sendmail_with_communication()
-        second = self.communication_name()
+        self.assertTrue(
+            mock_sendmail.call_args.kwargs["args"]["tracking_pixel"].startswith("https://two.example.com/")
+        )
+
+    @patch("frappe.sendmail")
+    def test_broken_tracking_hook_raises_before_creating_the_communication(self, mock_sendmail: Mock) -> None:
+        with tracking_hook("missing_base_url"), self.assertRaises(AttributeError):
+            self.trigger_sendmail_with_communication()
+
+        self.assertIsNone(self.communication_name())
+        mock_sendmail.assert_not_called()
+
+    @patch("frappe.sendmail")
+    def test_tracking_hook_is_looked_up_for_each_email(self, mock_sendmail: Mock) -> None:
+        # As when one worker serves sites with different apps installed.
+        communications = []
+        for hooks in (["one_base_url"], ["two_base_url"], []):
+            self.note = make_note()
+            with tracking_hook(*hooks):
+                self.trigger_sendmail_with_communication()
+            communications.append(self.communication_name())
 
         pixels = [call.kwargs["args"]["tracking_pixel"] for call in mock_sendmail.call_args_list]
         self.assertEqual(
             pixels,
-            [f"https://one.example.com{PIXEL_PATH}{first}", f"https://two.example.com{PIXEL_PATH}{second}"],
+            [
+                f"https://one.example.com{PIXEL_PATH}{communications[0]}",
+                f"https://two.example.com{PIXEL_PATH}{communications[1]}",
+                f"{get_url()}{PIXEL_PATH}{communications[2]}",
+            ],
         )
 
     @patch("frappe.sendmail")
