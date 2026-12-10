@@ -23,7 +23,7 @@ It also has:
 
 Tested with the first and latest releases of Frappe 15 (v15.0.0 and v15.128.0, on Python 3.11) and Frappe 16 (v16.0.0 and v16.61.0, on Python 3.14), on MariaDB. The latest release of each is also tested on Postgres. MIT licensed.
 
-Status: beta. Releases follow semantic versioning. Until 1.0, a minor release can change the API; the [changelog](CHANGELOG.md) lists each change under "Changed".
+Status: beta. Releases follow semantic versioning. Until 1.0, a minor release can change the API; the [changelog](CHANGELOG.md) lists each such change under "Changed" or "Removed".
 
 ## Install
 
@@ -68,6 +68,8 @@ open_notes = espresso.get_list_of_docs(Note, filters={"status": "Open"})  # full
 only = espresso.get_single_doc(Note, filters={"title": "Hello"})
 ```
 
+`get_list_of_docs` takes `order_by`, `limit_page_length`, `limit_start` and other `frappe.get_list` options by name, and loads the documents 1,000 per query. It refuses `fields`, `as_list`, `pluck` and `run`, since it loads each document by its name.
+
 The controller class needs a `_doctype` attribute naming its DocType, such as `_doctype: str = "Note"`. The type exporter below writes it for you.
 
 **Permissions** work as in Frappe, where server code is trusted and lists apply the user's permissions:
@@ -82,7 +84,7 @@ With `ignore_permissions=False`, the document is loaded first and then checked, 
 
 In code that loads a document for a user, such as a whitelisted method, pass `ignore_permissions=False`.
 
-`sendmail` sends an email through `frappe.sendmail` and records it as a Communication on `reference_document`, with a tracking pixel and optional timeline links:
+`sendmail` sends an email through `frappe.sendmail` and records it as a Communication on `reference_document`, with its `cc`, `bcc` and any `fname`/`fcontent` attachments, a tracking pixel and optional timeline links:
 
 ```python
 espresso.sendmail(
@@ -117,8 +119,6 @@ Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frap
 | `wrapper` | none | v16.50.0 |
 
 `sendmail` also refuses `content`, `doctype` and `name`. `frappe.sendmail` takes them as older names for `message`, `reference_doctype` and `reference_name` and would use them over the values `sendmail` sets; pass `message` or `reference_document` instead.
-
-See [CHANGELOG.md](CHANGELOG.md) for known issues.
 
 ## Type exporter
 
