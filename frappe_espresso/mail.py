@@ -185,10 +185,9 @@ def sendmail(
     If no `communication_content` is provided, the `template` and `args` will be used to generate the content.
     If no `template` is provided, the `message` will be used as the content.
 
-    The Communication records the email's `cc`, `bcc` and attachments, as Frappe's email composer
-    does. Only attachments passed as `{"fname": ..., "fcontent": ...}` dicts are recorded: each is
-    saved again as a private File attached to the Communication. Other kinds, such as `fid` or
-    `print_format_attachment` dicts, are sent but not recorded as Files on the Communication.
+    The Communication records the email's `cc`, `bcc` and attachments. Only `{"fname": ...,
+    "fcontent": ...}` attachments are saved on it, as private Files; other kinds, such as `fid`
+    dicts, are sent but not saved there.
 
     `timeline_link_documents` takes a list of documents to which the communication will be linked to, in addition to the reference document.
 

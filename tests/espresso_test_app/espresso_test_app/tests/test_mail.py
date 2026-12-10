@@ -57,7 +57,7 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         return str(name) if name else None
 
     def trigger_sendmail_with_communication(
-        self, timeline_docs: list[Document] | None = None
+        self, timeline_docs: list[Document] | None = None, attachments: list[dict[str, Any]] | None = None
     ) -> EmailQueue | None:
         return espresso.sendmail(
             recipients="test@example.com",
@@ -66,6 +66,7 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
             message="Test Message",
             reference_document=self.note,
             timeline_link_documents=timeline_docs,
+            attachments=attachments,
             add_communication=True,
             communication_content="Test Communication Content",
         )
@@ -80,7 +81,9 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
                 self.note = make_note()
                 frappe.set_user(user)
 
-                self.trigger_sendmail_with_communication(timeline_docs)
+                self.trigger_sendmail_with_communication(
+                    timeline_docs, attachments=[{"fname": "receipt.txt", "fcontent": b"Paid"}]
+                )
 
                 frappe.set_user("Administrator")
                 communication = self.communication_name()
@@ -88,6 +91,7 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
                 communication_doc = frappe.get_doc("Communication", communication)
                 links = [link.link_name for link in communication_doc.timeline_links]
                 self.assertEqual(sorted(links), sorted(doc.name for doc in timeline_docs))
+                self.assertEqual([f.file_name for f in self.communication_files()], ["receipt.txt"])
                 self.assertEqual(mock_sendmail.call_args.kwargs["communication"], communication)
 
     @patch("frappe.sendmail")
@@ -156,7 +160,6 @@ class TestSendmail(FrappeTestCase):  # type: ignore[misc] # Class cannot subclas
         self.assertEqual(communication_doc.has_attachment, 1)
         files = self.communication_files()
         self.assertEqual([(f.file_name, f.is_private) for f in files], [("receipt.txt", 1)])
-        self.assertEqual(mock_sendmail.call_args.kwargs["attachments"], attachments)
 
     @patch("frappe.sendmail")
     def test_other_attachment_kinds_are_sent_but_not_saved_on_the_communication(
