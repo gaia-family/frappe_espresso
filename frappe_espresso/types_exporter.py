@@ -81,6 +81,9 @@ class TypeExporter:
         self.global_imports: set[str] = {"from typing import TYPE_CHECKING"}
         self.type_check_imports: set[str] = set()
         self.enum_definitions: set[str] = set()
+        # Names the controller's own code binds at its top level, which a Select Enum's import
+        # mustn't take.
+        self.controller_names: set[str] = set()
         self.indent = "\t"
         self.controller_path = Path(inspect.getfile(self.controller))
         self.types_file_path = (
@@ -90,6 +93,7 @@ class TypeExporter:
 
     def export_types(self) -> None:
         self._guess_indentation()
+        self.controller_names = _top_level_names(self.controller_path.read_text())
         new_code = self._generate_code()
         new_global_imports_code = self._generate_global_imports_code()
         # Check the Enum file before writing anything, so a bad Select option leaves both
@@ -214,9 +218,13 @@ class TypeExporter:
 
         if fieldtype == "Select":
             enum_name, enum_definition = self._build_select_enum(field)
-            field_definition += enum_name
+            local_name = self._select_enum_local_name(enum_name)
+            field_definition += local_name
             self.enum_definitions.add(enum_definition)
-            self.global_imports.add(self._build_select_enum_import_stmt(field))
+            enum_import = f"from {self.controller_module.lower()}_types import {enum_name}"
+            if local_name != enum_name:
+                enum_import += f" as {local_name}"
+            self.global_imports.add(enum_import)
         elif TYPES_DICT.get(fieldtype):
             field_definition += TYPES_DICT[fieldtype]["type"]
         else:
@@ -292,8 +300,16 @@ class TypeExporter:
             enum_name = f"{field.parent.title().replace(' ', '').replace('-', '')}{enum_name}"
         return enum_name
 
-    def _build_select_enum_import_stmt(self, field: DocField) -> str:
-        return f"from {self.controller_module.lower()}_types import {self._build_select_enum_name(field)}"
+    def _select_enum_local_name(self, enum_name: str) -> str:
+        """The Enum's name in the controller: prefixed with the class name, and numbered if
+        needed, when the controller's own code already uses its name."""
+        if enum_name not in self.controller_names:
+            return enum_name
+        local_name = prefixed = f"{self.controller.__name__}{enum_name}"
+        number = 2
+        while local_name in self.controller_names:
+            local_name, number = f"{prefixed}{number}", number + 1
+        return local_name
 
     def _build_select_enum(self, field: DocField) -> tuple[str, str]:
         enum_name = self._build_select_enum_name(field)
@@ -392,6 +408,41 @@ def _parse(code: str) -> ast.Module | None:
         return ast.parse(code)
     except SyntaxError:
         return None
+
+
+def _top_level_names(code: str) -> set[str]:
+    """The names the module binds outside its generated imports block: imports, classes,
+    functions and assignments, including those under a top-level `if` or `try`."""
+    if not (tree := _parse(code)):
+        return set()
+    lines = code.splitlines()
+    begin, end = "# begin: global imports", "# end: global imports"
+    generated = (
+        range(lines.index(begin) + 1, lines.index(end) + 1) if begin in lines and end in lines else range(0)
+    )
+    names: set[str] = set()
+    statements = list(tree.body)
+    while statements:
+        node = statements.pop()
+        if node.lineno in generated:
+            continue
+        if isinstance(node, ast.If | ast.Try):
+            statements += [*node.body, *node.orelse]
+            if isinstance(node, ast.Try):
+                statements += [*node.finalbody, *(s for h in node.handlers for s in h.body)]
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            names |= {alias.asname or alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names |= {
+                n.id
+                for t in targets
+                for n in ast.walk(t)
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+            }
+    return names
 
 
 def _find_class(tree: ast.Module, class_name: str) -> ast.ClassDef | None:
