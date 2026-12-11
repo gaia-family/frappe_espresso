@@ -178,7 +178,7 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
             for name, fields in (
                 ("Types Exporter Test Pre-Check", [note, status]),
                 ("Types_Exporter_Test 2", [note]),
-                ("Types Exporter Test IVF", [note, status]),
+                ("Types Exporter Test API", [note, status]),
             )
         }
 
@@ -425,7 +425,7 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         cases = {
             "Types Exporter Test Pre-Check": ("TypesExporterTestPreCheck", "TypesExporterTestPreCheckStatus"),
             "Types_Exporter_Test 2": ("Types_Exporter_Test2", None),
-            "Types Exporter Test IVF": ("TypesExporterTestIVF", "TypesExporterTestIvfStatus"),
+            "Types Exporter Test API": ("TypesExporterTestAPI", "TypesExporterTestApiStatus"),
         }
         for name, (class_name, enum_name) in cases.items():
             with self.subTest(doctype=name):
