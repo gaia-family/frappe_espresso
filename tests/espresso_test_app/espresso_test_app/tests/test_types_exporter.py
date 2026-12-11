@@ -487,18 +487,24 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         finally:
             type_exporter.controller_path.write_text(original)
 
-    def export_into_controller(self, controller: str) -> dict[str, Any]:
-        """Writes this controller code, runs a first export into it, and runs the result."""
+    def export_code(self, controller: str, exports: int = 1) -> list[str]:
+        """Writes this controller code, exports into it, and returns the code after each export."""
         type_exporter = TypeExporter(self.doctype)
         original = type_exporter.controller_path.read_text()
         type_exporter.controller_path.write_text(controller)
         try:
-            TypeExporter(self.doctype).export_types()
-            code = type_exporter.controller_path.read_text()
+            codes = []
+            for _ in range(exports):
+                TypeExporter(self.doctype).export_types()
+                codes.append(type_exporter.controller_path.read_text())
         finally:
             type_exporter.controller_path.write_text(original)
+        return codes
+
+    def export_into_controller(self, controller: str) -> dict[str, Any]:
+        """Writes this controller code, runs a first export into it, and runs the result."""
         namespace: dict[str, Any] = {"__name__": "exported_controller"}
-        exec(code, namespace)
+        exec(self.export_code(controller)[0], namespace)
         return namespace
 
     def assert_types_in_class(self, namespace: dict[str, Any]) -> None:
@@ -576,6 +582,61 @@ class TestTypesExporter(FrappeTestCase):  # type: ignore[misc] # Class cannot su
         )
 
         self.assert_types_in_class(namespace)
+
+    def controller_with(self, code: str) -> str:
+        return (
+            f"from frappe.model.document import Document\n{code}\n\n"
+            "class TypesExporterTestDocType(Document):\n"
+            "\tpass\n"
+        )
+
+    def test_select_enum_is_imported_under_an_alias_when_the_controller_uses_its_name(self) -> None:
+        alias = "TypesExporterTestDocTypeComplexName"
+        for binding in (
+            "from enum import Enum as ComplexName",
+            "class ComplexName:\n\tpass",
+            "def ComplexName() -> None:\n\tpass",
+            "ComplexName = 1",
+            "ComplexName: int = 1",
+            "(ComplexName, other) = (1, 2)",
+            "if True:\n\tComplexName = 1",
+            "try:\n\tpass\nexcept ValueError:\n\tpass\nelse:\n\tComplexName = 1",
+            "try:\n\traise ValueError\nexcept ValueError:\n\tComplexName = 1",
+            "try:\n\tpass\nfinally:\n\tComplexName = 1",
+        ):
+            with self.subTest(binding=binding):
+                code = self.export_code(self.controller_with(binding))[0]
+
+                self.assertIn(f"_types import ComplexName as {alias}  # noqa\n", code)
+                self.assertIn(f"\t\tcomplex_name: {alias}\n", code)
+                namespace: dict[str, Any] = {"__name__": "exported_controller"}
+                exec(code, namespace)
+                self.assertEqual(namespace[alias].__name__, "ComplexName")
+                self.assertIsNot(namespace["ComplexName"], namespace[alias])
+
+    def test_select_enum_keeps_its_name_when_the_controller_only_reads_or_nests_it(self) -> None:
+        for code in (
+            "holder = {}\nholder[ComplexName] = 1",
+            "def build() -> None:\n\tComplexName = 1",
+        ):
+            with self.subTest(code=code):
+                exported = self.export_code(self.controller_with(code))[0]
+
+                self.assertIn("_types import ComplexName  # noqa\n", exported)
+                self.assertIn("\t\tcomplex_name: ComplexName\n", exported)
+
+    def test_select_enum_alias_is_numbered_when_the_alias_is_taken_too(self) -> None:
+        code = self.export_code(
+            self.controller_with("ComplexName = 1\nTypesExporterTestDocTypeComplexName = 2")
+        )[0]
+
+        self.assertIn("\t\tcomplex_name: TypesExporterTestDocTypeComplexName2\n", code)
+
+    def test_select_enum_alias_is_kept_by_the_next_export(self) -> None:
+        first, second = self.export_code(self.controller_with("ComplexName = 1"), exports=2)
+
+        self.assertIn("\t\tcomplex_name: TypesExporterTestDocTypeComplexName\n", first)
+        self.assertEqual(second, first)
 
     def test_controller_the_types_cannot_go_into_is_left_as_it_is(self) -> None:
         type_exporter = TypeExporter(self.doctype)
