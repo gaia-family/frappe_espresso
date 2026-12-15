@@ -12,7 +12,7 @@ from frappe_espresso.documents import (
 )
 from frappe_espresso.mail import SendmailOptions, sendmail
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 __all__ = [
     "MultipleMatchingRecords",
