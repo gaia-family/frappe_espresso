@@ -23,7 +23,7 @@ It also has:
 
 Tested with the first and latest releases of Frappe 15 (v15.0.0 and v15.128.0, on Python 3.11) and Frappe 16 (v16.0.0 and v16.61.0, on Python 3.14), on MariaDB. The latest release of each is also tested on Postgres. MIT licensed.
 
-Ristretto was called frappe_espresso until 0.3.0; the [changelog](CHANGELOG.md) says how to switch.
+Ristretto was called frappe_espresso until 0.3.0.
 
 Status: beta. Releases follow semantic versioning. Until 1.0, a minor release can change the API; the [changelog](CHANGELOG.md) lists each such change under "Changed" or "Removed".
 
