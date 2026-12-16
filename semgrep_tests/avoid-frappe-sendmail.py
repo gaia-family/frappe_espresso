@@ -1,7 +1,7 @@
 # The rule has no autofix, so avoid-frappe-sendmail.fixed.py matches this file: the test fails
 # if a fix is added.
 import frappe
-import frappe_espresso as espresso
+import frappe_ristretto as ristretto
 
 # ruleid: avoid-frappe-sendmail
 frappe.sendmail(recipients="a@example.com", subject="Hello")
@@ -13,9 +13,9 @@ frappe.email.sendmail(recipients="a@example.com", subject="Hello")
 frappe.sendmail(
     recipients="a@example.com",
     subject="Hello",
-    reference_doctype="Espresso Test Note",
+    reference_doctype="Ristretto Test Note",
     reference_name="note-1",
 )
 
 # ok: avoid-frappe-sendmail
-espresso.sendmail(recipients="a@example.com", sender="b@example.com", subject="Hello")
+ristretto.sendmail(recipients="a@example.com", sender="b@example.com", subject="Hello")

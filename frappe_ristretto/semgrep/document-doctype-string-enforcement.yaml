@@ -1,0 +1,30 @@
+rules:
+  - id: document-doctype-string-enforcement
+    # Scoped to one class, so a valid `_doctype` in one class doesn't exempt another class
+    # in the same file. The pattern also matches the annotated `_doctype: str = "..."`.
+    patterns:
+      - pattern: |
+          class $CLASS(..., Document, ...):
+              ...
+      - pattern-not: |
+          class $CLASS(..., Document, ...):
+              ...
+              _doctype = "..."
+              ...
+    message: |
+      A class that inherits from `Document` must set `_doctype` to its DocType name as a
+      string. frappe_ristretto's helpers use it to load the right DocType, and its type
+      exporter writes it for you.
+
+      ```python
+      class MyDocType(Document):
+          _doctype: str = "My DocType"
+      ```
+    languages: [python]
+    severity: ERROR
+    paths:
+      exclude:
+        - "**/patches/**"
+        - "**/commands/**"
+        - "**/test_*.py"
+        - "**/tests/**"

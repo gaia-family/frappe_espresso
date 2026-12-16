@@ -1,0 +1,13 @@
+rules:
+  - id: avoid-frappe-db-set-value
+    pattern: frappe.db.set_value(...)
+    message: |
+      Avoid `frappe.db.set_value()`. Load the document with `ristretto.get_doc()` or
+      `ristretto.get_doc_or_none()` and call `doc.db_set("field", value)`. Neither
+      validates or commits, but `db_set` updates the loaded document, runs its
+      `on_change` hooks, "Value Change" notifications and webhooks, and raises
+      `DoesNotExistError` for a missing document. To run validation, set the field
+      and call `doc.save()`. For a genuine exception, such as updating many rows by
+      filters, add a `# nosemgrep` comment on that line.
+    languages: [python]
+    severity: ERROR

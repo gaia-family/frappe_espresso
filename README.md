@@ -1,4 +1,4 @@
-# frappe_espresso
+# Ristretto
 
 Typed helpers for [Frappe](https://frappeframework.com) apps. Load, create and query documents as their own controller classes, so type checkers and editors know each field's type:
 
@@ -10,8 +10,8 @@ def days_until(day: datetime.date) -> int: ...
 note = frappe.get_doc("Note", "NOTE-0001")
 days_until(note.title)  # fails only when it runs
 
-# With frappe_espresso, it's a Note, whose fields the type exporter declares.
-note = espresso.get_doc(Note, "NOTE-0001")
+# With Ristretto, it's a Note, whose fields the type exporter declares.
+note = ristretto.get_doc(Note, "NOTE-0001")
 days_until(note.title)  # mypy: Argument 1 to "days_until" has incompatible type "str"; expected "date"
 ```
 
@@ -23,49 +23,51 @@ It also has:
 
 Tested with the first and latest releases of Frappe 15 (v15.0.0 and v15.128.0, on Python 3.11) and Frappe 16 (v16.0.0 and v16.61.0, on Python 3.14), on MariaDB. The latest release of each is also tested on Postgres. MIT licensed.
 
+Ristretto was called frappe_espresso until 0.3.0; the [changelog](CHANGELOG.md) says how to switch.
+
 Status: beta. Releases follow semantic versioning. Until 1.0, a minor release can change the API; the [changelog](CHANGELOG.md) lists each such change under "Changed" or "Removed".
 
 ## Install
 
-frappe_espresso is a Frappe app. From your bench's folder:
+Ristretto is a Frappe app, `frappe_ristretto`. From your bench's folder:
 
 ```bash
-bench get-app https://github.com/gaia-family/frappe_espresso --branch v0.2.0
-bench --site example.localhost install-app frappe_espresso
+bench get-app https://github.com/gaia-family/frappe_ristretto --branch v0.3.0
+bench --site example.localhost install-app frappe_ristretto
 ```
 
 Leave out `--branch` for the latest code on main.
 
-An app that uses it lists it in its `hooks.py`, so installing that app installs frappe_espresso first:
+An app that uses it lists it in its `hooks.py`, so installing that app installs Ristretto first:
 
 ```python
-required_apps = ["gaia-family/frappe_espresso"]
+required_apps = ["gaia-family/frappe_ristretto"]
 ```
 
-Frappe installs the app named after the slash. Write the organization too: before v15.99.0, Frappe looked up a bare app name on GitHub, under the frappe and erpnext organizations only, so `"frappe_espresso"` alone fails to install on those releases.
+Frappe installs the app named after the slash. Write the organization too: before v15.99.0, Frappe looked up a bare app name on GitHub, under the frappe and erpnext organizations only, so `"frappe_ristretto"` alone fails to install on those releases.
 
-frappe_espresso adds no DocTypes, so installing it changes nothing on the site's data.
+Ristretto adds no DocTypes, so installing it changes nothing on the site's data.
 
 ## Usage
 
 Each helper takes a DocType's controller class rather than the DocType's name, and returns an instance of that class, typed as such:
 
 ```python
-import frappe_espresso as espresso
+import frappe_ristretto as ristretto
 
 from my_app.my_module.doctype.note.note import Note
 from my_app.my_module.doctype.settings.settings import Settings
 
-note = espresso.get_doc(Note, "NOTE-0001")  # typed as Note
-note = espresso.get_doc(Note, {"title": "Hello"})  # by filters
-maybe = espresso.get_doc_or_none(Note, "NOTE-0001")  # None if it doesn't exist
-cached = espresso.get_cached_doc(Note, "NOTE-0001")
-settings = espresso.get_doc(Settings)  # a Single, like frappe.get_single
-draft = espresso.new_doc(Note)  # unsaved
-latest = espresso.get_last_doc(Note, filters={"status": "Open"})  # most recently created
-open_notes = espresso.get_list_of_docs(Note, filters={"status": "Open"})  # full documents
+note = ristretto.get_doc(Note, "NOTE-0001")  # typed as Note
+note = ristretto.get_doc(Note, {"title": "Hello"})  # by filters
+maybe = ristretto.get_doc_or_none(Note, "NOTE-0001")  # None if it doesn't exist
+cached = ristretto.get_cached_doc(Note, "NOTE-0001")
+settings = ristretto.get_doc(Settings)  # a Single, like frappe.get_single
+draft = ristretto.new_doc(Note)  # unsaved
+latest = ristretto.get_last_doc(Note, filters={"status": "Open"})  # most recently created
+open_notes = ristretto.get_list_of_docs(Note, filters={"status": "Open"})  # full documents
 # None or the one match; raises MultipleMatchingRecords if several match.
-only = espresso.get_single_doc(Note, filters={"title": "Hello"})
+only = ristretto.get_single_doc(Note, filters={"title": "Hello"})
 ```
 
 `get_list_of_docs` takes `order_by`, `limit_page_length`, `limit_start` and other `frappe.get_list` options by name, and loads the documents 1,000 per query. It refuses `fields`, `as_list`, `pluck` and `run`, since it loads each document by its name.
@@ -87,7 +89,7 @@ In code that loads a document for a user, such as a whitelisted method, pass `ig
 `sendmail` sends an email through `frappe.sendmail` and records it as a Communication on `reference_document`, with its `cc`, `bcc` and any `fname`/`fcontent` attachments, a tracking pixel and optional timeline links:
 
 ```python
-espresso.sendmail(
+ristretto.sendmail(
     recipients="user@example.com",
     sender="Example <noreply@example.com>",
     subject="Welcome",
@@ -104,7 +106,7 @@ espresso.sendmail(
 **Read tracking.** When `sendmail` creates a Communication, it passes the template a `tracking_pixel` URL. Your template shows it as an image, for example `{% if tracking_pixel %}<img src="{{ tracking_pixel }}" />{% endif %}`. When the recipient's mail client loads the image, Frappe's `mark_email_as_seen` endpoint marks the Communication as read. Some things to know:
 
 - The pixel is only in emails sent with a `template` that shows it. An email sent with a plain `message`, or with `add_communication=False`, has none.
-- The URL points at Frappe's site URL. To use another base URL, such as `https://example.com`, name a function that returns it in your app's `hooks.py`: `espresso_tracking_base_url = "my_app.mail.tracking_base_url"`. It's looked up for the site sending the email and called for each email, so on a bench whose sites have different apps, each site uses its own. If several installed apps set it, the one installed last wins.
+- The URL points at Frappe's site URL. To use another base URL, such as `https://example.com`, name a function that returns it in your app's `hooks.py`: `ristretto_tracking_base_url = "my_app.mail.tracking_base_url"`. It's looked up for the site sending the email and called for each email, so on a bench whose sites have different apps, each site uses its own. If several installed apps set it, the one installed last wins.
 - The URL isn't signed: anyone who knows a Communication's name could mark it as read. Frappe's own pixel works the same way.
 - Frappe has its own pixel for the same endpoint. It's added when the sending Email Account has "Track Email Status" on, and only where the email has Frappe's standard footer. If both are in one email, both mark the same Communication, which is harmless.
 - Frappe's `email_read_tracker_url` option is something else. It points the pixel at your own endpoint, with signed parameters, and doesn't mark the Communication.
@@ -124,15 +126,15 @@ Other keyword arguments, such as `reply_to` or `send_after`, are passed to `frap
 
 ## Type exporter
 
-`frappe_espresso.types_exporter` writes a typed block into a DocType's controller each time the DocType is saved: a type for every field, an Enum for each Select field (in a `<doctype>_types.py` file next to the controller), and the `_doctype` attribute the document helpers need.
+`frappe_ristretto.types_exporter` writes a typed block into a DocType's controller each time the DocType is saved: a type for every field, an Enum for each Select field (in a `<doctype>_types.py` file next to the controller), and the `_doctype` attribute the document helpers need.
 
-To turn it on for your app's DocTypes, install frappe_espresso as an app and set this in your app's `hooks.py`:
+To turn it on for your app's DocTypes, install Ristretto as an app and set this in your app's `hooks.py`:
 
 ```python
-espresso_export_types = True
+ristretto_export_types = True
 ```
 
-frappe_espresso registers the DocType hook itself, so it runs for every DocType saved on the site, and exports the types only for DocTypes whose app sets `espresso_export_types`. It skips custom DocTypes, which have no controller file. When an app replaces a controller through `override_doctype_class`, the types still go into the DocType's own controller.
+Ristretto registers the DocType hook itself, so it runs for every DocType saved on the site, and exports the types only for DocTypes whose app sets `ristretto_export_types`. It skips custom DocTypes, which have no controller file. When an app replaces a controller through `override_doctype_class`, the types still go into the DocType's own controller.
 
 If your `hooks.py` sets `export_python_type_annotations = True`, remove it or set it to `False`. That setting turns on Frappe's own type export, which writes the same `# begin: auto-generated types` block in the controller, so the two exporters would overwrite each other. Apps made with `bench new-app` leave it off.
 
@@ -148,13 +150,13 @@ If the exporter can't write valid code, it shows an alert, logs a warning and le
 
 ## Lint rules
 
-`frappe_espresso/semgrep/` holds Semgrep rules for apps that use this package:
+`frappe_ristretto/semgrep/` holds Semgrep rules for apps that use this package:
 
 | Rule | Flags |
 | --- | --- |
-| `use-espresso-get-doc` | `frappe.get_doc` (also as `frappe.model.document.get_doc`), `frappe.get_cached_doc`, `frappe.new_doc`, `frappe.get_last_doc` and `frappe.get_single`; use the typed helpers instead |
+| `use-ristretto-get-doc` | `frappe.get_doc` (also as `frappe.model.document.get_doc`), `frappe.get_cached_doc`, `frappe.new_doc`, `frappe.get_last_doc` and `frappe.get_single`; use the typed helpers instead |
 | `document-doctype-string-enforcement` | A `Document` subclass without a string `_doctype` |
-| `avoid-frappe-sendmail` | `frappe.sendmail` and `frappe.email.sendmail`; use `espresso.sendmail` |
+| `avoid-frappe-sendmail` | `frappe.sendmail` and `frappe.email.sendmail`; use `ristretto.sendmail` |
 | `global-imports-must-end-with-noqa` | An import in the type exporter's generated imports block without `# noqa` |
 | `avoid-frappe-get-all` | `frappe.get_all`, which skips user permissions |
 | `avoid-frappe-db-commit` | `frappe.db.commit`, which ends the transaction early |
@@ -163,7 +165,7 @@ If the exporter can't write valid code, it shows an alert, logs a warning and le
 Run them against your app:
 
 ```bash
-semgrep --config "$(python -c "import importlib.util, pathlib; print(pathlib.Path(importlib.util.find_spec('frappe_espresso').origin).parent / 'semgrep')")" .
+semgrep --config "$(python -c "import importlib.util, pathlib; print(pathlib.Path(importlib.util.find_spec('frappe_ristretto').origin).parent / 'semgrep')")" .
 ```
 
 This finds the rules without importing the package, so it works in a lint job that doesn't have Frappe installed.
