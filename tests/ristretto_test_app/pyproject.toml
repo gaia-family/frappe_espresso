@@ -1,0 +1,12 @@
+[build-system]
+requires = ["flit_core>=3.9,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "ristretto_test_app"
+description = "Frappe app used only to test frappe_ristretto. Not published."
+requires-python = ">=3.11"
+dynamic = ["version"]
+# ruff is installed so the tests run where a developer's bench has it: the type exporter
+# must write the same files whether or not it is.
+dependencies = ["ruff==0.16.9"]

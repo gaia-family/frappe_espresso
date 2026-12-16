@@ -120,20 +120,20 @@ jobs:
           bench init --version "${{ matrix.frappe }}" --skip-redis-config-generation --skip-assets \
             --python "$(which python)" frappe-bench
 
-      - name: Install frappe_espresso and the test app
+      - name: Install frappe_ristretto and the test app
         working-directory: /home/runner/frappe-bench
         run: |
-          # frappe_espresso is installed the way its README says, from the repository root.
+          # frappe_ristretto is installed the way its README says, from the repository root.
           bench get-app --soft-link "$GITHUB_WORKSPACE"
           # `bench get-app` only accepts a repository root, so link and install the
           # test app by hand, which is what `get-app --soft-link` does.
-          ln -s "$GITHUB_WORKSPACE/tests/espresso_test_app" apps/espresso_test_app
-          ./env/bin/pip install -e apps/espresso_test_app
+          ln -s "$GITHUB_WORKSPACE/tests/ristretto_test_app" apps/ristretto_test_app
+          ./env/bin/pip install -e apps/ristretto_test_app
           # A fresh bench's apps.txt has no trailing newline, so add one before appending.
           [ -z "$(tail -c1 sites/apps.txt)" ] || echo >> sites/apps.txt
-          echo espresso_test_app >> sites/apps.txt
+          echo ristretto_test_app >> sites/apps.txt
           cat sites/apps.txt
-          grep -qx frappe_espresso sites/apps.txt
+          grep -qx frappe_ristretto sites/apps.txt
           # bench 5.31 seeds the virtualenv without pkg_resources; restore the pinned setuptools.
           ./env/bin/pip install setuptools==75.3.2
 
@@ -146,9 +146,9 @@ jobs:
           else
             bench new-site --db-root-password root --admin-password admin test.localhost
           fi
-          # The test app lists gaia-family/frappe_espresso in required_apps, so Frappe installs it first.
-          bench --site test.localhost install-app espresso_test_app
-          bench --site test.localhost list-apps | grep frappe_espresso
+          # The test app lists gaia-family/frappe_ristretto in required_apps, so Frappe installs it first.
+          bench --site test.localhost install-app ristretto_test_app
+          bench --site test.localhost list-apps | grep frappe_ristretto
           bench --site test.localhost set-config allow_tests true
           # The type exporter tests create standard DocTypes, which Frappe writes to disk
           # only in developer mode.
@@ -159,4 +159,4 @@ jobs:
 
       - name: Run tests
         working-directory: /home/runner/frappe-bench
-        run: bench --site test.localhost run-tests --app espresso_test_app
+        run: bench --site test.localhost run-tests --app ristretto_test_app

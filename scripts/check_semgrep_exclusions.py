@@ -13,17 +13,17 @@ import subprocess
 import sys
 import tempfile
 
-RULES_DIR = Path(__file__).resolve().parent.parent / "frappe_espresso" / "semgrep"
+RULES_DIR = Path(__file__).resolve().parent.parent / "frappe_ristretto" / "semgrep"
 
 EXCLUDED_VIOLATIONS = {
     # path: (source, rules that must not fire there)
     "app/patches/v1/fix_notes.py": (
-        "use-espresso-get-doc",
+        "use-ristretto-get-doc",
         "document-doctype-string-enforcement",
         "avoid-frappe-get-all",
     ),
     "app/commands/notes.py": (
-        "use-espresso-get-doc",
+        "use-ristretto-get-doc",
         "document-doctype-string-enforcement",
         "avoid-frappe-get-all",
     ),

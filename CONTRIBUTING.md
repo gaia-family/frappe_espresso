@@ -14,7 +14,7 @@ These run in CI on every pull request:
 
 ```bash
 ruff check . && ruff format --check . && mypy
-semgrep --metrics=off --test --config frappe_espresso/semgrep semgrep_tests
+semgrep --metrics=off --test --config frappe_ristretto/semgrep semgrep_tests
 python scripts/check_semgrep_exclusions.py
 ```
 
@@ -22,17 +22,17 @@ A new Semgrep rule needs a test file in `semgrep_tests/` with `ruleid:` and `ok:
 
 ## Tests
 
-The tests need a Frappe site, so they live in a small Frappe app, [`tests/espresso_test_app`](tests/espresso_test_app), with DocTypes made for testing. CI (`.github/workflows/tests.yml`) builds a bench for the first and latest releases of Frappe 15 and 16, installs frappe_espresso and the test app on a fresh site, and runs:
+The tests need a Frappe site, so they live in a small Frappe app, [`tests/ristretto_test_app`](tests/ristretto_test_app), with DocTypes made for testing. CI (`.github/workflows/tests.yml`) builds a bench for the first and latest releases of Frappe 15 and 16, installs frappe_ristretto and the test app on a fresh site, and runs:
 
 ```bash
-bench --site test.localhost run-tests --app espresso_test_app
+bench --site test.localhost run-tests --app ristretto_test_app
 ```
 
 To run them on your own bench:
 
-1. `bench get-app --soft-link /path/to/frappe_espresso`
-2. Link the test app into `apps/`, install it with `./env/bin/pip install -e apps/espresso_test_app`, and add `espresso_test_app` to `sites/apps.txt` (`bench get-app` takes only a repository root).
-3. `bench --site test.localhost install-app espresso_test_app`, which installs frappe_espresso first, since the test app lists it in `required_apps`.
+1. `bench get-app --soft-link /path/to/frappe_ristretto`
+2. Link the test app into `apps/`, install it with `./env/bin/pip install -e apps/ristretto_test_app`, and add `ristretto_test_app` to `sites/apps.txt` (`bench get-app` takes only a repository root).
+3. `bench --site test.localhost install-app ristretto_test_app`, which installs frappe_ristretto first, since the test app lists it in `required_apps`.
 4. `bench --site test.localhost set-config allow_tests true` and `bench set-config -g developer_mode 1`. The type exporter tests create DocTypes, which Frappe writes to disk only in developer mode.
 
 The workflow shows each command.

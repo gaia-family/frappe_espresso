@@ -4,8 +4,8 @@ build-backend = "flit_core.buildapi"
 
 [project]
 # Underscored, as bench requires: it renames the app folder to this name. pip treats
-# "frappe_espresso" and "frappe-espresso" as the same name.
-name = "frappe_espresso"
+# "frappe_ristretto" and "frappe-ristretto" as the same name.
+name = "frappe_ristretto"
 description = "Typed document helpers and Communication-logged email for Frappe."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -35,12 +35,12 @@ dev = [
 ]
 
 [project.urls]
-Source = "https://github.com/gaia-family/frappe_espresso"
-Changelog = "https://github.com/gaia-family/frappe_espresso/blob/main/CHANGELOG.md"
-Issues = "https://github.com/gaia-family/frappe_espresso/issues"
+Source = "https://github.com/gaia-family/frappe_ristretto"
+Changelog = "https://github.com/gaia-family/frappe_ristretto/blob/main/CHANGELOG.md"
+Issues = "https://github.com/gaia-family/frappe_ristretto/issues"
 
 [tool.flit.module]
-name = "frappe_espresso"
+name = "frappe_ristretto"
 
 [tool.bench.frappe-dependencies]
 # The Frappe versions this app supports, which bench checks on install. The "-dev" lower
@@ -53,7 +53,7 @@ target-version = "py311"
 # Type exporter fixtures: DocType definitions in their original formatting, and the
 # exporter's expected output, which the tests compare byte for byte.
 exclude = [
-    "tests/espresso_test_app/espresso_test_app/tests/types_exporter_test_files/",
+    "tests/ristretto_test_app/ristretto_test_app/tests/types_exporter_test_files/",
     # Semgrep rule test files: code snippets for the rules to match, not runnable code.
     "semgrep_tests/",
 ]
@@ -68,7 +68,7 @@ typing-modules = ["frappe.types.DF"]
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
 force-single-line = false
-known-first-party = ["frappe_espresso", "espresso_test_app"]
+known-first-party = ["frappe_ristretto", "ristretto_test_app"]
 combine-as-imports = true
 force-wrap-aliases = true
 
@@ -79,8 +79,8 @@ docstring-code-format = true
 
 [tool.mypy]
 python_version = "3.11"
-files = ["frappe_espresso", "tests/espresso_test_app/espresso_test_app"]
-mypy_path = ["tests/espresso_test_app"]
+files = ["frappe_ristretto", "tests/ristretto_test_app/ristretto_test_app"]
+mypy_path = ["tests/ristretto_test_app"]
 # The expected files import modules that exist only while the exporter tests run.
 exclude = ["types_exporter_test_files/"]
 strict = true
