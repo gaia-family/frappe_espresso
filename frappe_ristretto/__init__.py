@@ -12,7 +12,7 @@ from frappe_ristretto.documents import (
 )
 from frappe_ristretto.mail import SendmailOptions, sendmail
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "MultipleMatchingRecords",

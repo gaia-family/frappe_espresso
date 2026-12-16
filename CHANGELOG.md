@@ -1,16 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (December 16, 2026)
 
 ### Changed
 
-- Renamed from frappe_espresso to Ristretto, so it isn't confused with Frappe's Espresso design system. To switch from 0.2.0:
-  - Uninstall frappe_espresso from each site, remove it from the bench, then `bench get-app https://github.com/gaia-family/frappe_ristretto` and `bench --site <site> install-app frappe_ristretto`. It adds no DocTypes, so no data moves.
-  - In `required_apps`, `"gaia-family/frappe_espresso"` becomes `"gaia-family/frappe_ristretto"`.
-  - Imports: `import frappe_espresso as espresso` becomes `import frappe_ristretto as ristretto`.
-  - Hooks: `espresso_export_types` becomes `ristretto_export_types`, and `espresso_tracking_base_url` becomes `ristretto_tracking_base_url`. The old names are ignored.
-  - Semgrep: the `use-espresso-get-doc` rule is now `use-ristretto-get-doc`, and the rules are in `frappe_ristretto/semgrep/`.
-  - Logs: the type exporter's warning is now `ristretto.types_export_failed`.
+- Renamed from frappe_espresso to Ristretto (`frappe_ristretto`), so it isn't confused with Frappe's Espresso design system. The package, `hooks.py` settings, Semgrep rule id and log event use the new name.
 
 ## 0.2.0 (December 15, 2026)
 
